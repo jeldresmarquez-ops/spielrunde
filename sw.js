@@ -2,13 +2,17 @@
 // Die App-Dateien liegen in einem festen Cache und werden immer von dort geladen.
 // Neue Versionen kommen nur an, wenn man in der App auf „Nach Updates suchen“ → „Jetzt aktualisieren“ tippt.
 // VERSION muss zu VERSION in js/app.js passen – bei jedem Update beide erhöhen.
-const VERSION = 'sr-v1.0.0';
+const VERSION = 'sr-v2.0.0';
 const APP_CACHE = 'sr-app';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/net.js', 'js/room.js', 'js/games/index.js',
-  'js/games/chess.js', 'js/games/chess-rules.js', 'js/games/chess-view.js',
-  'js/games/four.js', 'js/games/four-rules.js', 'js/games/four-view.js',
+  'js/app.js', 'js/bot.js', 'js/games.js', 'js/net.js', 'js/room.js',
+  'js/rules/animals.js', 'js/rules/bowling.js', 'js/rules/carrom.js', 'js/rules/chess.js', 'js/rules/cups.js',
+  'js/rules/darts.js', 'js/rules/four.js', 'js/rules/golf.js', 'js/rules/hammer.js', 'js/rules/index.js',
+  'js/rules/ludo.js', 'js/rules/mancala.js', 'js/rules/memory.js', 'js/rules/minigolf.js', 'js/rules/pong.js',
+  'js/rules/races.js', 'js/rules/strokes.js', 'js/rules/ttt.js', 'js/rules/util.js', 'js/views/art.js',
+  'js/views/board.js', 'js/views/chess.js', 'js/views/field.js', 'js/views/four.js', 'js/views/kit.js',
+  'js/views/race.js', 'js/views/skill.js',
   'icons/favicon-64.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 

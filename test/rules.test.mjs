@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as c from '../js/games/chess-rules.js';
-import * as f from '../js/games/four-rules.js';
+import * as c from '../js/rules/chess.js';
+import * as f from '../js/rules/four.js';
 const perft = (s, d) => d ? c.legal(s).reduce((n, m) => n + (d === 1 ? 1 : perft(c.apply(s, c.text(m)), d - 1)), 0) : 1;
 const play = (s, str) => str.split(' ').reduce((a, m) => c.apply(a, m) || assert.fail(m), s);
 // Bekannte Vergleichszahlen: Anzahl aller möglichen Zugfolgen

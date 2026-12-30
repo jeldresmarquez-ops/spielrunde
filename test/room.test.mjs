@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Room, cleanCode } from '../js/room.js';
+import { BotRoom, Room, cleanCode } from '../js/room.js';
 // Nachgebauter Vermittler, der Nachrichten verdoppelt, verzögert und ausfallen kann.
 class Fake {
   constructor() { this.subs = []; this.kept = new Map(); this.down = new Set(); }
@@ -67,4 +67,28 @@ test('Gast wartet, wenn es den Code nicht gibt', async () => {
   await b.ready; await wait();
   assert.equal(b.theirs, null); await b.close();
   assert.equal(cleanCode(' ab-c 234x9 '), 'ABC234');
+});
+test('Wettlauf online', async () => {
+  const { a, b } = await pair('math');
+  a.ready4run(); b.ready4run(); await wait();
+  assert.ok(a.view().theirRun.ready && b.view().theirRun.ready);
+  assert.equal(a.seed(), b.seed());
+  a.report(3); await wait(); assert.equal(b.view().theirRun.score, 3);
+  a.report(7, true); b.report(9, true); await wait();
+  for (const r of [a, b]) assert.deepEqual(r.view().result, { winner: 1, why: 'race' });
+  a.nextRound(); b.nextRound(); await wait();
+  assert.deepEqual([a.view().run, b.view().run, b.view().score], [null, null, [0, 1]]);
+  await a.close({ erase: true }); await wait(); assert.ok(b.gone); await b.close();
+});
+test('Zufallsspiel online: beide sehen dasselbe', async () => {
+  const { a, b } = await pair('ludo');
+  for (let i = 0; i < 12; i++) { const p = a.view().myTurn ? a : b, s = p.view().state; p.play(s.die ? [0, 1, 2, 3].find(k => { try { return p.constructor && s.men[s.turn][k] >= 0; } catch { return false; } }) : 'w'); await wait(20); }
+  await wait(); assert.ok(a.view().moves.length > 3); assert.deepEqual(a.view().state, b.view().state);
+  await a.close(); await b.close();
+});
+test('Gegen den Bot', async () => {
+  const r = BotRoom.start('ttt', 'Ich', 2);
+  while (!r.view().result) { if (r.view().myTurn) r.play(r.view().state.cells.indexOf(-1)); else await r.think(0); }
+  r.nextRound(); assert.equal(r.view().round, 2); assert.equal(r.view().turn, 1);
+  await r.close();
 });

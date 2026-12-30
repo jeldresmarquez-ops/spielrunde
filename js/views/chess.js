@@ -1,4 +1,5 @@
-import { inCheck, legal, name, text } from './chess-rules.js';
+import { inCheck, legal, name, text } from '../rules/chess.js';
+import { nextTo, wait } from './kit.js';
 
 const BASE = '<path d="M11.5 35.2h22c1 0 1.7.8 1.7 1.7v2.9H9.8v-2.9c0-1 .7-1.7 1.7-1.7z"/>';
 const SHAPES = {
@@ -14,7 +15,7 @@ const WORDS = { p: 'Bauer', r: 'Turm', n: 'Springer', b: 'Läufer', q: 'Dame', k
 const isWhite = p => p === p.toUpperCase();
 
 // Zeichnet das Brett neu. opts: { active, side, onMove, animate }
-export function drawChess(el, s, { active, side, onMove, animate }) {
+function draw(el, s, { active = false, side, onMove, animate = false, taken = '' }) {
   let picked = -1;
   el.className = 'board chess' + (active ? ' active' : '');
 
@@ -31,7 +32,7 @@ export function drawChess(el, s, { active, side, onMove, animate }) {
         const f = s.last[0], d = side ? -1 : 1;
         shift = ` class="slide" style="--dx:${(f % 8 - x) * 100 * d}%;--dy:${((f >> 3) - y) * 100 * d}%"`;
       }
-      return `<button class="${cls}" data-i="${i}" aria-label="${says}">${n % 8 === 0 ? `<b class="rank">${8 - y}</b>` : ''}${n > 55 ? `<b class="file">${'abcdefgh'[x]}</b>` : ''}${p === '.' ? '' : `<span${shift}>${piece(p.toLowerCase(), isWhite(p) ? 0 : 1)}</span>`}</button>`;
+      return `<button class="${cls}" data-i="${i}" aria-label="${says}">${n % 8 === 0 ? `<b class="rank">${8 - y}</b>` : ''}${n > 55 ? `<b class="file">${'abcdefgh'[x]}</b>` : ''}${p === '.' ? '' : `<span${shift}>${piece(p.toLowerCase(), isWhite(p) ? 0 : 1)}</span>`}${moving && taken && s.last[1] === i ? `<span class="taken">${piece(taken.toLowerCase(), isWhite(taken) ? 0 : 1)}</span>` : ''}</button>`;
     }).join('');
   };
 
@@ -60,4 +61,13 @@ export function drawChess(el, s, { active, side, onMove, animate }) {
     el.append(box);
   };
   paint(animate);
+}
+
+export function chess(el, { side, play }) {
+  const box = document.createElement('div'); el.replaceChildren(box);
+  return { show: s => draw(box, s, { side }), turn: (s, on) => draw(box, s, { side, active: on, onMove: play }),
+    async move(p, m, n) {
+      draw(box, n, { side, animate: true, taken: p.board[n.last[1]] === '.' ? '' : p.board[n.last[1]] });
+      await wait(330); if (inCheck(n)) { nextTo(box, 'thud'); await wait(200); }
+    } };
 }

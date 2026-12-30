@@ -3,9 +3,10 @@
 // Die Zugliste wächst nur – der längere gültige Stand gewinnt. Dadurch schaden verlorene,
 // doppelte oder verspätete Nachrichten nicht.
 import { net } from './net.js';
-import { GAMES } from './games/index.js';
+import { RULES } from './rules/index.js';
+import { hash } from './rules/util.js';
 
-const PROTO = 1;
+const PROTO = 2;
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // ohne 0/O, 1/I/L
 export const CODE_LENGTH = 6;
 const BEAT = 8000, GONE = 21000;
@@ -32,6 +33,8 @@ async function secrets(code) {
   };
 }
 
+const runOk = r => r === undefined || r === null || (typeof r === 'object' && Number.isFinite(r.score) && typeof r.done === 'boolean' && typeof r.ready === 'boolean');
+
 export class Room {
   // data: { code, role: 0 Gastgeber | 1 Gast, mine, theirs }
   constructor(data, { onChange = () => {}, transport = net } = {}) {
@@ -40,6 +43,8 @@ export class Room {
     this.net = transport;
     this.seen = 0;
     this.error = null;
+    // App mitten im Wettlauf neu geladen: Der bisherige Punktestand zählt.
+    if (this.mine.run?.started && !this.mine.run.done) { this.mine.run = { ...this.mine.run, done: true }; this.bump(); }
     this.ready = this.connect();
   }
 
@@ -87,9 +92,9 @@ export class Room {
     const sealed = await this.seal(this.mine);
     if (!this.closed && seq === this.mine.seq) this.net.publish(this.at.state, sealed, true);
   }
-  async pulse(bye = false) {
+  async pulse(bye = false, left = false) {
     if (!this.key || this.error || (this.role && !this.theirs)) return;
-    const p = await this.seal({ pid: this.mine.pid, bye, t: Date.now() });
+    const p = await this.seal({ pid: this.mine.pid, bye, left, t: Date.now() });
     if (!this.closed) this.net.publish(this.at.live, p);
     this.onChange(this);
   }
@@ -104,6 +109,7 @@ export class Room {
       if (r.pid !== this.theirs?.pid) return;
       const was = this.opponentHere;
       this.seen = r.bye ? 0 : Date.now();
+      if (r.left) this.gone = true;
       if (!was && this.opponentHere) { this.push(); this.pulse(); }
       return this.onChange(this);
     }
@@ -117,6 +123,7 @@ export class Room {
     if (this.theirs && r.seq <= this.theirs.seq) return;
     const first = !this.theirs;
     this.theirs = r;
+    if (first) this.seen = Date.now();
     if (first && this.role) { this.mine.game = r.game; this.bump(); }
     const changed = this.merge();
     if (first || changed) { this.push(); if (first) this.pulse(); }
@@ -125,22 +132,33 @@ export class Room {
 
   valid(r) {
     if (r.v !== PROTO) { this.error = 'version'; this.onChange(this); return false; }
-    return !!GAMES[r.game] && Array.isArray(r.moves) && Number.isInteger(r.round) && r.round > 0 && Number.isFinite(r.seq)
+    return !!Object.hasOwn(RULES, r.game) && Array.isArray(r.moves) && Number.isInteger(r.round) && r.round > 0 && Number.isFinite(r.seq)
       && (!this.mine.game || r.game === this.mine.game)
       && Array.isArray(r.score) && r.score.length === 2 && r.score.every(Number.isFinite)
-      && typeof r.name === 'string' && r.name.length <= 40 && this.replay(r.game, r.moves) !== null;
+      && typeof r.name === 'string' && r.name.length <= 40 && runOk(r.run) && this.replay(r.game, r.moves, r.round) !== null;
   }
 
-  replay(game, moves) {
-    const g = GAMES[game];
-    let s = g.init();
-    for (const m of moves) {
-      if (g.result(s)) return null;
-      s = g.apply(s, m);
+  seed(round = this.mine.round) { return hash(`${this.code}:${round}`); }
+  // Rechnet die Zugliste nach und merkt sich alle Zwischenstände. null = ungültiger Zug.
+  replay(game, moves, round) {
+    const g = RULES[game];
+    if (g.race) return moves.length ? null : {};
+    if (this.cache?.round !== round) this.cache = { round, moves: [], states: [g.init(this.seed(round))] };
+    const c = this.cache;
+    let n = 0;
+    while (n < moves.length && n < c.moves.length && moves[n] === c.moves[n]) n++;
+    if (n === moves.length) return c.states[n];
+    const states = c.states.slice(0, n + 1);
+    for (let i = n; i < moves.length; i++) {
+      const s = g.result(states[i]) ? null : g.apply(states[i], moves[i]);
       if (!s) return null;
+      states.push(s);
     }
-    return s;
+    this.cache = { round, moves: [...moves], states };
+    return states[moves.length];
   }
+  // Stände 0…n der laufenden Runde für die Animation
+  get states() { this.replay(this.game, this.mine.moves, this.mine.round); return this.cache.states; }
 
   bump() { this.mine.seq = Math.max(Date.now(), this.mine.seq + 1); }
 
@@ -150,7 +168,7 @@ export class Room {
     if (!b) return false;
     let changed = false;
     if (b.round > a.round) {
-      Object.assign(a, { round: b.round, moves: [...b.moves], score: [...b.score], resign: 0, draw: null, next: 0 });
+      Object.assign(a, { round: b.round, moves: [...b.moves], score: [...b.score], resign: 0, draw: null, next: 0, run: null });
       changed = true;
     } else if (b.round === a.round) {
       if (b.moves.length > a.moves.length && a.moves.every((m, i) => m === b.moves[i])) { a.moves = [...b.moves]; changed = true; }
@@ -164,7 +182,7 @@ export class Room {
     const { result } = this.view();
     const score = [...this.mine.score];
     if (result.winner >= 0) score[result.winner]++;
-    Object.assign(this.mine, { round: this.mine.round + 1, moves: [], score, resign: 0, draw: null, next: 0 });
+    Object.assign(this.mine, { round: this.mine.round + 1, moves: [], score, resign: 0, draw: null, next: 0, run: null });
   }
 
   get opponentHere() { return Date.now() - this.seen < GONE; }
@@ -174,19 +192,28 @@ export class Room {
   view() {
     const a = this.mine, b = this.theirs;
     if (!a.game) return { waiting: true, result: null };
-    const g = GAMES[a.game], state = this.replay(a.game, a.moves);
-    const sideOf = p => (p + a.round + 1) % 2, playerOf = s => (s + a.round + 1) % 2;
+    const g = RULES[a.game], state = this.replay(a.game, a.moves, a.round);
+    const playerOf = s => (s + a.round + 1) % 2; // gilt in beide Richtungen
     const same = b && b.round === a.round;
-    let result = g.result(state);
-    if (result) result = { winner: result.winner < 0 ? -1 : playerOf(result.winner), why: result.why };
-    else if (a.resign === a.round || (same && b.resign === a.round)) result = { winner: a.resign === a.round ? 1 - this.role : this.role, why: 'resign' };
-    else if (same && a.draw === a.moves.length && b.draw === a.moves.length) result = { winner: -1, why: 'agreed' };
+    let result = null, turn = -1;
+    const run = a.run || null, theirRun = (same && b.run) || null;
+    if (g.race) {
+      if (run?.done && theirRun?.done) result = { winner: run.score === theirRun.score ? -1 : (run.score > theirRun.score) === (this.role === 0) ? 0 : 1, why: 'race' };
+    } else {
+      turn = playerOf(state.turn);
+      result = g.result(state);
+      if (result) result = { winner: result.winner < 0 ? -1 : playerOf(result.winner), why: result.why };
+    }
+    if (!result) {
+      if (a.resign === a.round || (same && b.resign === a.round)) result = { winner: a.resign === a.round ? 1 - this.role : this.role, why: 'resign' };
+      else if (same && a.draw === a.moves.length && b.draw === a.moves.length) result = { winner: -1, why: 'agreed' };
+    }
     const score = [...a.score];
     if (result && result.winner >= 0) score[result.winner]++;
     return {
-      waiting: !b, state, result, score, round: a.round, moves: a.moves,
-      side: sideOf(this.role), turn: playerOf(a.moves.length % 2),
-      myTurn: !!b && !result && playerOf(a.moves.length % 2) === this.role,
+      waiting: !b, race: !!g.race, state, result, score, round: a.round, moves: a.moves, run, theirRun,
+      side: playerOf(this.role), turn,
+      myTurn: !!b && !result && turn === this.role,
       drawOffered: !!same && !result && b.draw === a.moves.length && a.draw !== a.moves.length,
       drawAsked: !result && a.draw === a.moves.length,
       nextAsked: a.next === a.round + 1, nextOffered: !!same && b.next === a.round + 1,
@@ -196,18 +223,28 @@ export class Room {
   commit() { this.bump(); this.merge(); this.push(); this.onChange(this); }
   play(move) {
     const v = this.view();
-    if (!v.myTurn || !GAMES[this.game].apply(v.state, move)) return false;
+    if (!v.myTurn || !RULES[this.game].apply(v.state, move)) return false;
     this.mine.moves = [...this.mine.moves, move];
     this.commit();
     return true;
+  }
+  // Wettlauf-Spiele: bereit melden, Punkte laufend mitteilen, fertig melden
+  ready4run() { if (!this.mine.run) { this.mine.run = { ready: true, started: false, score: 0, done: false }; this.commit(); } }
+  report(score, done = false) {
+    const r = this.mine.run;
+    if (!r || r.done) return;
+    this.mine.run = { ...r, started: true, score, done };
+    // Zwischenstände höchstens zweimal pro Sekunde senden
+    if (done || Date.now() - (this.told || 0) > 500) { this.told = Date.now(); this.commit(); }
   }
   resign() { if (!this.view().result) { this.mine.resign = this.mine.round; this.commit(); } }
   offerDraw() { if (!this.view().result) { this.mine.draw = this.mine.moves.length; this.commit(); } }
   nextRound() { if (this.view().result) { this.mine.next = this.mine.round + 1; this.commit(); } }
 
+  // leave = Partie endgültig beendet, der andere erfährt es sofort
   async close({ erase = false } = {}) {
     if (this.key && !this.closed && !this.error) {
-      await this.pulse(true);
+      await this.pulse(true, erase);
       if (erase) this.net.publish(this.at.state, EMPTY, true);
     }
     this.closed = true;
@@ -215,4 +252,65 @@ export class Room {
     if (this.at) this.net.forget(this.at.state);
     for (const s of this.subsList || []) this.net.unsubscribe(s);
   }
+}
+
+// Gleiche Schnittstelle wie Room, aber der Gegner ist der Bot auf diesem Handy.
+export const LEVELS = ['Einfach', 'Mittel', 'Schwer'];
+let worker = null, jobs = new Map(), jobId = 0;
+async function ask(game, state, level) {
+  const inline = async () => (await import('./rules/index.js')).RULES[game].bot(state, level, Math.random);
+  if (typeof Worker === 'undefined') return inline();
+  try {
+    if (!worker) {
+      worker = new Worker(new URL('./bot.js', import.meta.url), { type: 'module' });
+      worker.onmessage = ({ data }) => { const j = jobs.get(data.id); jobs.delete(data.id); if (data.error) j?.reject(new Error(data.error)); else j?.resolve(data.move); };
+      worker.onerror = () => { worker = null; for (const j of jobs.values()) j.reject(new Error('worker')); jobs.clear(); };
+    }
+    return await new Promise((resolve, reject) => { const id = ++jobId; jobs.set(id, { resolve, reject }); worker.postMessage({ id, game, state, level }); });
+  } catch { return inline(); }
+}
+
+export class BotRoom extends Room {
+  static start(game, name, level, opts) {
+    const base = { v: PROTO, game, round: 1, moves: [], score: [0, 0], seq: 1 };
+    const room = new BotRoom({ code: newCode(), role: 0, mine: { ...base, pid: 'ich', name }, theirs: { ...base, pid: 'bot', name: 'Bot' } }, opts);
+    room.level = level;
+    return room;
+  }
+  bot = true;
+  async connect() {}
+  async push() {}
+  async pulse() {}
+  get opponentHere() { return true; }
+  // Wird aufgerufen, sobald alle Animationen fertig sind.
+  async think(wait = 550) {
+    const v = this.view(), { round } = this.mine, n = v.moves.length;
+    if (this.busy || v.race || v.result || v.turn !== 1) return;
+    this.busy = true;
+    const [move] = await Promise.all([ask(this.game, v.state, this.level), new Promise(r => setTimeout(r, wait))]);
+    this.busy = false;
+    if (this.closed || this.view().result || this.mine.round !== round || this.mine.moves.length !== n) return;
+    this.mine.moves = [...this.mine.moves, move];
+    this.onChange(this);
+  }
+  commit() { this.onChange(this); }
+  ready4run() { this.theirs.run = { ready: true, started: true, score: 0, done: false }; super.ready4run(); }
+  beginRun() {
+    const goal = RULES[this.game].bot(this.level, Math.random), from = Date.now(), { round } = this.mine;
+    clearInterval(this.runner);
+    this.runner = setInterval(() => {
+      const k = Math.min(1, (Date.now() - from) / 1000 / goal.time);
+      if (this.closed || this.mine.round !== round) return clearInterval(this.runner);
+      this.theirs.run = { ready: true, started: true, score: Math.round(goal.score * k), done: k === 1 };
+      if (k === 1) clearInterval(this.runner);
+      this.onChange(this);
+    }, 400);
+  }
+  nextRound() {
+    if (!this.view().result) return;
+    this.advance();
+    Object.assign(this.theirs, { round: this.mine.round, run: null });
+    this.onChange(this);
+  }
+  async close() { this.closed = true; clearInterval(this.runner); }
 }
