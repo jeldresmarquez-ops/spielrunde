@@ -6,7 +6,7 @@ import { nextTo, wait } from './views/kit.js';
 import { Friends, newKeys } from './friends.js';
 import { avatar, esc, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v2.3.0'; // muss zu sw.js passen
+const VERSION = 'sr-v2.3.1'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;

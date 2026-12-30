@@ -342,7 +342,7 @@ export class BotRoom extends Room {
     this.runner = setInterval(() => {
       const k = Math.min(1, (Date.now() - from) / 1000 / (goal.time + (RULES[this.game].sudden ? 9 : 0))); // sudden: die Anzeige meldet den Absturz mit botOut
       if (this.closed || this.mine.round !== round) return clearInterval(this.runner);
-      this.theirs.run = { ready: true, started: true, score: Math.round(goal.score * Math.min(1, (Date.now() - from) / 1000 / goal.time)), done: k === 1, out: k === 1 };
+      this.theirs.run = { ready: true, started: true, score: RULES[this.game].sudden ? this.mine.run?.score || 0 : Math.round(goal.score * k), done: k === 1, out: k === 1 };
       this.settle();
       if (k === 1) clearInterval(this.runner);
       this.onChange(this);
