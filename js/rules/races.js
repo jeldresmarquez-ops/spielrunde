@@ -56,3 +56,10 @@ export const gravity = { ...race('Meter', (level, r) => 0, [140, 330, 620], [50,
 // Der Bot läuft genauso schnell wie der Spieler und scheitert nach seiner Strecke.
 const plain = gravity.bot;
 gravity.bot = (level, r) => { const { score } = plain(level, r); let t = 0; for (let m = 0; m < score; m += 5) t += 5 / gravity.speed(m); return { score, time: t }; };
+// Snake-Duell: Jeder hat sein eigenes Feld mit denselben Äpfeln. Jeder Apfel macht die Schlange des anderen länger.
+export const snake = { race: true, unit: 'Äpfel', one: 'Apfel', time: 1e9, sudden: true, W: 15, H: 17,
+  // Ab so vielen eigenen Äpfeln passt der Bot nicht mehr auf. Seinen Lauf rechnet die Anzeige.
+  bot: (level, r) => ({ score: Math.max(2, Math.round([7, 16, 34][level] + bell(r) * [2, 4, 6][level])), time: 1e9 }),
+  start: () => Array.from({ length: 4 }, (_, i) => ({ x: 7, y: 9 + i })),
+  apples: seed => { const r = rng(seed); return body => { for (;;) { const x = Math.floor(r() * 15), y = Math.floor(r() * 17); if (body.length > 200 || !body.some(p => p.x === x && p.y === y)) return { x, y }; } }; },
+  pace: t => Math.max(78, 185 - t * 1.05) };

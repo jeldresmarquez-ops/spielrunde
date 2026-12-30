@@ -177,3 +177,51 @@ test('Freundes-Code: scannen, auch wenn der andere erst später da ist', async (
   a.remove(b.me); await wait(); b.all('on'); await wait(100); assert.equal(a.list.length, 0); // entfernt bleibt entfernt
   clearInterval(a.beat); clearInterval(b.beat);
 });
+
+// ---------- Chat und Turnier ----------
+test('Chat: kommt genau einmal an, auch nach einem Ausfall', async () => {
+  const { a, b, hub } = await pair('ttt'), got = []; b.onChat = t => got.push(t);
+  assert.ok(a.say('  Hallo   du ')); await wait(); hub.down.add('a'); a.say('verloren?'); await wait(); assert.deepEqual(got, ['Hallo du']);
+  hub.down.delete('a'); a.play(4); await wait(); b.say('<b>x</b>'); await wait();
+  assert.deepEqual(got, ['Hallo du', 'verloren?']); assert.equal(b.view().state.cells[4], 0);
+  assert.deepEqual(a.talk.at(-1), { me: false, t: '<b>x</b>' }); assert.ok(!a.say('   ')); assert.ok(a.say('ä'.repeat(900))); assert.ok(a.mine.chat.at(-1).t.length <= 140);
+  for (let i = 0; i < 20; i++) a.say('n' + i); await wait(); assert.equal(b.talk.at(-1).t, 'n19'); assert.ok(a.mine.chat.length <= 12);
+  const again = new Room(JSON.parse(JSON.stringify(b)), { transport: hub.client('b2') }), twice = []; again.onChat = t => twice.push(t); await b.close(); await again.ready; await wait();
+  assert.deepEqual(twice, []); assert.equal(again.talk.at(-1).t, 'n19');
+  await a.close(); await again.close();
+});
+test('Turnier: gleiche Spiele auf beiden Handys, Sieger, Entscheidungsspiel, neues Turnier', async () => {
+  const hub = new Fake(), a = Room.host('', 'A', { transport: hub.client('a') }, 3); await a.ready;
+  const b = Room.join(a.code, 'B', { transport: hub.client('b') }); await b.ready; await wait();
+  const seen = [], next = async () => { a.nextRound(); b.nextRound(); await wait(80); };
+  const lose = async p => { seen.push(a.game); assert.equal(a.game, b.game); assert.equal(a.view().round, b.view().round); p.resign(); await wait(80); };
+  await lose(a); assert.equal(a.view().cup.end, null); await next();
+  await lose(b); await next();
+  await lose(b); assert.deepEqual(a.view().cup.end, { winner: 0 }); assert.deepEqual(b.view().cup.log, [1, 0, 0]); assert.deepEqual(b.view().score, [2, 1]);
+  assert.equal(new Set(seen).size, 3);
+  await next(); for (const r of [a, b]) { assert.equal(r.view().cup.at, 1); assert.deepEqual(r.view().score, [0, 0]); } assert.equal(a.game, b.game);
+  const { cupEnd } = await import('../js/cup.js');
+  assert.equal(cupEnd({ n: 3 }, [0, 1, -1]), null); assert.deepEqual(cupEnd({ n: 3 }, [0, 1, -1, 1]), { winner: 1 }); assert.deepEqual(cupEnd({ n: 3 }, [-1, -1, -1, -1, -1, -1]), { winner: -1 });
+  await a.close(); await b.close();
+});
+test('Turnier: neuer Start der App mitten im zweiten Spiel', async () => {
+  const hub = new Fake(), a = Room.host('four', 'A', { transport: hub.client('a') }, 5); await a.ready; assert.equal(a.game, 'four');
+  let b = Room.join(a.code, 'B', { transport: hub.client('b') }); await b.ready; await wait(); assert.equal(b.game, 'four');
+  b.resign(); await wait(); a.nextRound(); b.nextRound(); await wait(80); const g = a.game; assert.notEqual(g, 'four');
+  const saved = JSON.parse(JSON.stringify(b)); await b.close(); b = new Room(saved, { transport: hub.client('b2') }); await b.ready; await wait();
+  assert.equal(b.game, g); assert.equal(b.view().cup.at, 2); assert.equal(b.error, null); b.resign(); await wait(80); assert.deepEqual(a.view().score, [2, 0]);
+  await a.close(); await b.close();
+});
+test('Neue Spiele online: beide sehen dasselbe', async () => {
+  const { RULES } = await import('../js/rules/index.js');
+  for (const id of ['ships', 'checkers', 'cards', 'pool', 'hockey']) {
+    const { a, b } = await pair(id);
+    for (let i = 0; i < 8; i++) { const p = a.view().myTurn ? a : b, m = RULES[id].bot(p.view().state, 1, Math.random); assert.ok(p.play(m), id + m); await wait(25); }
+    assert.equal(a.view().moves.length, 8, id); assert.deepEqual(a.view().state, b.view().state); await a.close(); await b.close();
+  }
+});
+test('Verlorene Nachricht wird von selbst nachgeholt', async () => {
+  const { a, b, hub } = await pair('ttt'); hub.down.add('a'); a.play(4); a.say('hallo'); await wait(); assert.equal(b.view().moves.length, 0);
+  hub.down.delete('a'); await a.pulse(); await wait(900); assert.deepEqual(b.view().moves, [4]); assert.equal(b.talk.at(-1).t, 'hallo');
+  await a.close(); await b.close();
+});

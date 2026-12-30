@@ -6,11 +6,16 @@ import { net } from './net.js';
 import { RULES } from './rules/index.js';
 import { hash } from './rules/util.js';
 import { goodFace } from './profile.js';
+import { cupEnd, cupGame, cupGames, goodCup, newCup } from './cup.js';
 
-const PROTO = 2;
+const PROTO = 2, NEXT = 3; // 3 = Turnier oder neue Spiele, das können Versionen vor 3.1 nicht
+const NEW = ['ships', 'checkers', 'cards', 'pool', 'hockey', 'snake'];
+export const CHAT_MAX = 140;
+const KEEP = 12;
+const goodChat = c => c === undefined || (Array.isArray(c) && c.length <= KEEP && c.every(m => m && Number.isInteger(m.n) && typeof m.t === 'string' && m.t.length <= CHAT_MAX));
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // ohne 0/O, 1/I/L
 export const CODE_LENGTH = 6;
-const BEAT = 8000, GONE = 21000;
+const BEAT = 5000, GONE = 21000;
 const EMPTY = new Uint8Array(0);
 
 export function newCode() {
@@ -48,20 +53,23 @@ export class Room {
     this.card = card; // öffentlicher Schlüssel für die Freundesliste
     this.cards = {};
     this.error = null;
+    this.talk ||= []; this.heard ||= 0; // Chat: { me, t }
     // App mitten im Wettlauf neu geladen: Der bisherige Punktestand zählt.
     if (this.mine.run?.started && !this.mine.run.done) { this.mine.run = { ...this.mine.run, done: true, out: true }; this.bump(); }
     this.ready = this.connect();
   }
 
-  static host(game, name, opts) {
-    return new Room({ code: newCode(), role: 0, theirs: null,
-      mine: { v: PROTO, pid: newId(), name, game, seq: Date.now(), round: 1, moves: [], score: [0, 0], guest: null } }, opts);
+  // size: Anzahl der Spiele, wenn es ein Turnier ist; game darf dann leer sein
+  static host(game, name, opts, size = 0) {
+    const code = newCode(), cup = size ? newCup(size, game) : undefined; if (cup) game = cupGame(code, cup, 1);
+    return new Room({ code, role: 0, theirs: null,
+      mine: { v: cup || NEW.includes(game) ? NEXT : PROTO, pid: newId(), name, game, cup, seq: Date.now(), round: 1, moves: [], score: [0, 0], guest: null } }, opts);
   }
   static join(code, name, opts) {
     return new Room({ code, role: 1, theirs: null,
       mine: { v: PROTO, pid: newId(), name, game: null, seq: Date.now(), round: 1, moves: [], score: [0, 0] } }, opts);
   }
-  toJSON() { return { code: this.code, role: this.role, mine: this.mine, theirs: this.theirs }; }
+  toJSON() { return { code: this.code, role: this.role, mine: this.mine, theirs: this.theirs, talk: this.talk, heard: this.heard }; }
 
   async connect() {
     const { topic, key } = await secrets(this.code);
@@ -110,10 +118,15 @@ export class Room {
     const p = await this.seal({ pid: this.mine.pid, x });
     if (!this.closed) this.net.publish(this.at.live, p);
   }
+  // Meinem Handy fehlt der neueste Stand des anderen: noch einmal schicken lassen
+  async need() {
+    const p = await this.seal({ pid: this.mine.pid, need: true });
+    if (!this.closed) this.net.publish(this.at.live, p);
+  }
   get face() { return this.faces[this.theirs?.pid] || ''; }
   async pulse(bye = false, left = false) {
     if (!this.key || this.error || (this.role && !this.theirs)) return;
-    const p = await this.seal({ pid: this.mine.pid, bye, left, t: Date.now() });
+    const p = await this.seal({ pid: this.mine.pid, bye, left, t: Date.now(), s: this.mine.seq });
     if (!this.closed) this.net.publish(this.at.live, p);
     this.onChange(this);
   }
@@ -133,6 +146,8 @@ export class Room {
     if (live) {
       if (r.pid !== this.theirs?.pid) return;
       if (r.x) return this.onTell?.(r.x);
+      if (r.need) this.push();
+      else if (!r.bye && r.s > this.theirs.seq) setTimeout(() => { if (!this.closed && r.s > this.theirs.seq) this.need(); }, 700);
       const was = this.opponentHere;
       this.seen = r.bye ? 0 : Date.now();
       if (r.left) this.gone = true;
@@ -150,16 +165,17 @@ export class Room {
     const first = !this.theirs;
     this.theirs = r;
     if (first) this.seen = Date.now();
-    if (first && this.role) { this.mine.game = r.game; this.bump(); }
+    if (first && this.role) { Object.assign(this.mine, { v: r.v, game: r.game, cup: r.cup && { ...r.cup } }); this.bump(); }
+    for (const m of r.chat || []) if (m.n > this.heard) { this.heard = m.n; this.talk = [...this.talk, { me: false, t: m.t }].slice(-60); this.onChat?.(m.t); }
     const changed = this.merge();
     if (first || changed) { this.push(); if (first) { this.pulse(); if (this.role) this.sendFace(); } }
     this.onChange(this);
   }
 
   valid(r) {
-    if (r.v !== PROTO) { this.error = 'version'; this.onChange(this); return false; }
+    if (r.v !== PROTO && r.v !== NEXT) { this.error = 'version'; this.onChange(this); return false; }
     return !!Object.hasOwn(RULES, r.game) && Array.isArray(r.moves) && Number.isInteger(r.round) && r.round > 0 && Number.isFinite(r.seq)
-      && (!this.mine.game || r.game === this.mine.game)
+      && (r.cup ? goodCup(r.cup) && r.cup.log.length === r.round - r.cup.start && r.game === cupGame(this.code, r.cup, r.round) && (!this.mine.game || this.mine.cup?.n === r.cup.n) : !this.mine.cup && (!this.mine.game || r.game === this.mine.game)) && goodChat(r.chat)
       && Array.isArray(r.score) && r.score.length === 2 && r.score.every(Number.isFinite)
       && typeof r.name === 'string' && r.name.length <= 40 && runOk(r.run) && this.replay(r.game, r.moves, r.round) !== null;
   }
@@ -202,7 +218,7 @@ export class Room {
     if (!b) return false;
     let changed = false;
     if (b.round > a.round) {
-      Object.assign(a, { round: b.round, moves: [...b.moves], score: [...b.score], resign: 0, draw: null, next: 0, run: null });
+      Object.assign(a, { game: b.game, cup: b.cup && { ...b.cup }, round: b.round, moves: [...b.moves], score: [...b.score], resign: 0, draw: null, next: 0, run: null });
       changed = true;
     } else if (b.round === a.round) {
       if (b.moves.length > a.moves.length && a.moves.every((m, i) => m === b.moves[i])) { a.moves = [...b.moves]; changed = true; }
@@ -215,9 +231,14 @@ export class Room {
 
   advance() {
     const { result } = this.view();
-    const score = [...this.mine.score];
+    let score = [...this.mine.score], { cup, game } = this.mine; const round = this.mine.round + 1;
     if (result.winner >= 0) score[result.winner]++;
-    Object.assign(this.mine, { round: this.mine.round + 1, moves: [], score, resign: 0, draw: null, next: 0, run: null });
+    if (cup) {
+      const log = [...cup.log, result.winner];
+      if (cupEnd(cup, log)) { cup = { ...cup, no: cup.no + 1, start: round, first: '', log: [] }; score = [0, 0]; } else cup = { ...cup, log }; // Revanche: neues Turnier
+      game = cupGame(this.code, cup, round);
+    }
+    Object.assign(this.mine, { game, cup, round, moves: [], score, resign: 0, draw: null, next: 0, run: null });
   }
 
   get opponentHere() { return Date.now() - this.seen < GONE; }
@@ -247,8 +268,10 @@ export class Room {
     }
     const score = [...a.score];
     if (result && result.winner >= 0) score[result.winner]++;
+    let cup = null;
+    if (a.cup) { const log = result ? [...a.cup.log, result.winner] : a.cup.log; cup = { n: a.cup.n, at: a.cup.log.length + 1, log, games: cupGames(this.code, a.cup), end: result ? cupEnd(a.cup, log) : null }; }
     return {
-      waiting: !b, race: !!g.race, state, result, score, round: a.round, moves: a.moves, run, theirRun,
+      cup, waiting: !b, race: !!g.race, state, result, score, round: a.round, moves: a.moves, run, theirRun,
       side: playerOf(this.role), turn,
       myTurn: !!b && !result && turn === this.role,
       drawOffered: !!same && !result && b.draw === a.moves.length && a.draw !== a.moves.length,
@@ -273,6 +296,16 @@ export class Room {
     this.mine.run = { ...r, started: true, score, done, out: done };
     // Zwischenstände höchstens zweimal pro Sekunde senden
     if (done || Date.now() - (this.told || 0) > 500) { this.told = Date.now(); this.commit(); }
+  }
+  // Der Chat steckt im eigenen Stand, darum geht keine Nachricht verloren.
+  say(text) {
+    const t = [...String(text).replace(/\s+/g, ' ').trim()].slice(0, CHAT_MAX / 2).join('');
+    if (!t || this.closed) return false;
+    const old = this.mine.chat || [];
+    this.mine.chat = [...old, { n: (old.at(-1)?.n || 0) + 1, t }].slice(-KEEP);
+    this.talk = [...this.talk, { me: true, t }].slice(-60);
+    this.commit();
+    return true;
   }
   resign() { if (!this.view().result) { this.mine.resign = this.mine.round; this.commit(); } }
   offerDraw() { if (!this.view().result) { this.mine.draw = this.mine.moves.length; this.commit(); } }
@@ -335,14 +368,14 @@ export class BotRoom extends Room {
     if (RULES[this.game].sudden && this.mine.run?.out && this.theirs.run && !this.theirs.run.done) { clearInterval(this.runner); this.theirs.run = { ...this.theirs.run, done: true, out: false }; }
     this.onChange(this);
   }
-  ready4run() { this.theirs.run = { ready: true, started: true, score: 0, done: false }; super.ready4run(); }
+  ready4run() { this.botScore = undefined; this.theirs.run = { ready: true, started: true, score: 0, done: false }; super.ready4run(); }
   beginRun() {
     const goal = this.goal = RULES[this.game].bot(this.level, Math.random), from = Date.now(), { round } = this.mine;
     clearInterval(this.runner);
     this.runner = setInterval(() => {
       const k = Math.min(1, (Date.now() - from) / 1000 / (goal.time + (RULES[this.game].sudden ? 9 : 0))); // sudden: die Anzeige meldet den Absturz mit botOut
       if (this.closed || this.mine.round !== round) return clearInterval(this.runner);
-      this.theirs.run = { ready: true, started: true, score: RULES[this.game].sudden ? this.mine.run?.score || 0 : Math.round(goal.score * k), done: k === 1, out: k === 1 };
+      this.theirs.run = { ready: true, started: true, score: RULES[this.game].sudden ? this.botScore ?? (this.mine.run?.score || 0) : Math.round(goal.score * k), done: k === 1, out: k === 1 };
       this.settle();
       if (k === 1) clearInterval(this.runner);
       this.onChange(this);

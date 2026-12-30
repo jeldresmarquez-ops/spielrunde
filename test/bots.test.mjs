@@ -6,10 +6,10 @@ import { rng } from '../js/rules/util.js';
 // und der schwere Bot soll öfter gewinnen als der leichte.
 // Aufteilen und parallel starten: TEIL=chess node --test … oder TEIL=rest
 globalThis.BOT_ZEIT = 400;
-const TEIL = process.env.TEIL, SLOW = ['chess', 'carrom', 'four'];
+const TEIL = process.env.TEIL, SLOW = ['chess', 'carrom', 'four', 'pool', 'checkers'];
 const mine = id => !TEIL || TEIL === id || (TEIL === 'rest' && !SLOW.includes(id));
 const clean = ({ moves, ...s }) => s; // Zwischenspeicher der Schachregeln nicht vergleichen
-const N = { chess: 1, animals: 6, carrom: 4, golf: 12, minigolf: 12, four: 8 };
+const N = { chess: 1, animals: 6, carrom: 4, golf: 12, pool: 10, checkers: 8, minigolf: 12, pool: 10, checkers: 8, four: 8 };
 for (const [id, g] of Object.entries(RULES)) if (!g.race && mine(id)) test('Bot ' + id, () => {
   const r = rng(5); let hard = 0, easy = 0, draws = 0, moves = 0, slow = 0;
   const total = N[id] || 40;
@@ -33,7 +33,7 @@ for (const [id, g] of Object.entries(RULES)) if (!g.race && mine(id)) test('Bot 
 });
 if (mine('rest')) test('Wettläufe', () => {
   const r = rng(3);
-  for (const id of ['math', 'identico', 'fruit', 'gravity']) for (const l of [0, 1, 2]) { const b = RULES[id].bot(l, r); assert.ok(b.score > 0 && b.time > 5); }
+  for (const id of ['math', 'identico', 'fruit', 'gravity', 'snake']) for (const l of [0, 1, 2]) { const b = RULES[id].bot(l, r); assert.ok(b.score > 0 && b.time > 5); }
   const q = RULES.math.questions(9);
   for (let i = 0; i < 200; i++) { const x = q(); assert.equal(new Set(x.choices).size, 4); assert.ok(x.choices.includes(x.value) && x.value >= 0); assert.equal(eval(x.text.replace('·', '*').replace(':', '/')), x.value); }
   const c = RULES.identico.cards(9);

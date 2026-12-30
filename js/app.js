@@ -1,5 +1,6 @@
 import { net } from './net.js';
-import { BotRoom, LEVELS, Room, cleanCode, CODE_LENGTH } from './room.js';
+import { points, SIZES } from './cup.js';
+import { BotRoom, CHAT_MAX, LEVELS, Room, cleanCode, CODE_LENGTH } from './room.js';
 import { GAMES, VIEWS } from './games.js';
 import { RULES } from './rules/index.js';
 import { nextTo, wait } from './views/kit.js';
@@ -8,7 +9,7 @@ import { badge, decode, svg } from './qr.js';
 import { ACCENTS, accentOf, GROUNDS, groundOf, paintTheme } from './theme.js';
 import { avatar, esc, goodFace, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v3.0.1'; // muss zu sw.js passen
+const VERSION = 'sr-v3.1.0'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -17,6 +18,7 @@ const ICON = {
   trophy: line('M8 4h8v6a4 4 0 0 1-8 0zM8 5.500H4.500C4.500 9 6 11 8.500 11M16 5.500h3.500C19.500 9 18 11 15.500 11M12 14v4M8 20h8'),
   flag: line('M6 21V4M6 5c4-2 7 2 12 0v9c-5 2-8-2-12 0'), half: line('M7 7l5 5-5 5M17 7l-5 5 5 5'), plus: line('M12 4v11M7.500 10.500 12 15l4.500-4.500M5 20h14'),
   next: line('M9 5l7 7-7 7'), share: line('M12 15V4M8 7.500 12 4l4 3.500M6 12v7h12v-7'),
+  chat: line('M5 5h14a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 1-1.500 1.500h-7l-4.500 4v-4H5a1.500 1.500 0 0 1-1.500-1.500v-8A1.500 1.500 0 0 1 5 5zM8 10.500h.01M12 10.500h.01M16 10.500h.01'),
   scan: line('M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8'),
 };
 
@@ -73,7 +75,7 @@ function home() {
     <header class="top"><h1>${dpad()}${[...'Game Time'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</h1><nav><button class="round" data-stats aria-label="Bilanz">${ICON.trophy}</button><button class="round me" data-profile aria-label="Mein Profil">${avatar(db.name, db.photo)}</button></nav></header>
     <section id="friends" aria-label="Freunde"></section>
     <button class="btn join" data-join>Code eingeben</button>
-    <section class="games">${GAMES.map((g, i) => `<button class="game" data-game="${g.id}" style="--i:${i};--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.name}</b></button>`).join('')}</section></div>`;
+    <section class="games">${GAMES.map((g, i) => `<button class="game" data-game="${g.id}" style="--i:${i};--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.short || g.name}</b></button>`).join('')}</section></div>`;
   $('h1').setAttribute('aria-label', 'Game Time');
   startFriends(); paintFriends(); askWanted();
   app.querySelectorAll('[data-game]').forEach(b => { b.onclick = () => gameSheet(GAMES.find(g => g.id === b.dataset.game)); });
@@ -87,9 +89,22 @@ function gameSheet(g) {
     <button class="btn" data-bot>Alleine gegen den Bot</button><button class="btn blue" data-online>Online gegen einen Freund</button><button class="btn quiet" data-close>Zurück</button>`);
   d.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { db.level = Number(b.dataset.l); save(); $('.levels', d).style.setProperty('--l', db.level); d.querySelectorAll('[data-l]').forEach(x => x.setAttribute('aria-checked', x === b)); }; });
   $('[data-bot]', d).onclick = () => { d.close(); show(BotRoom.start(g.id, db.name, db.level, opts())); };
-  $('[data-online]', d).onclick = () => { if (!navigator.onLine) return toast('Dafür brauchst du Internet. Gegen den Bot geht es auch ohne.'); d.close(); show(Room.host(g.id, db.name, opts())); };
+  $('[data-online]', d).onclick = () => { if (!navigator.onLine) return toast('Dafür brauchst du Internet. Gegen den Bot geht es auch ohne.'); d.close(); modeSheet(g, size => show(Room.host(g.id, db.name, opts(), size))); };
 }
 
+// Vor jedem Online-Spiel: normales Spiel oder Turnier?
+const CUP = '<svg viewBox="0 0 100 100"><path d="M28 14h44v26c0 14-9 24-22 24S28 54 28 40z" fill="#ffd042"/><path d="M28 21H13c0 17 6 25 18 27M72 21h15c0 17-6 25-18 27" fill="none" stroke="#d39d12" stroke-width="7" stroke-linecap="round"/><path d="M44 62h12v13H44z" fill="#d39d12"/><rect x="29" y="74" width="42" height="12" rx="5" fill="#ffd042"/><path d="M38 21v18c0 7 3 11 7 14" fill="none" stroke="#fff8" stroke-width="5" stroke-linecap="round"/></svg>';
+let size = 5;
+function modeSheet(g, go, f) {
+  const d = sheet(`<h2>${f ? `Was willst du mit ${esc(f.name)} spielen?` : 'Wie wollt ihr spielen?'}</h2>
+    <button class="mode" data-one style="--c:${g?.color || '#2f7f8f'}"><span class="pic">${g?.pic || GAMES.find(x => x.id === 'pong').pic}</span><span><b>Normales Spiel</b><small>${g ? g.name : 'Du suchst ein Spiel aus.'}</small></span>${ICON.next}</button>
+    <button class="mode" data-cup style="--c:#b8812b"><span class="pic">${CUP}</span><span><b>Turnier</b><small>${g ? `Ihr startet mit ${g.name}, dann kommen zufällige Spiele.` : 'Zufällige Spiele hintereinander. Wer mehr gewinnt, holt den Pokal.'}</small></span>${ICON.next}</button>
+    <p class="how">So viele Spiele hat ein Turnier:</p><div class="levels" role="radiogroup" aria-label="Anzahl der Spiele im Turnier" style="--l:${SIZES.indexOf(size)}">${SIZES.map(n => `<button role="radio" aria-checked="${n === size}" data-n="${n}">${n} Spiele</button>`).join('')}</div>
+    <button class="btn quiet" data-close>Abbrechen</button>`);
+  d.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => { size = Number(b.dataset.n); $('.levels', d).style.setProperty('--l', SIZES.indexOf(size)); d.querySelectorAll('[data-n]').forEach(x => x.setAttribute('aria-checked', x === b)); }; });
+  $('[data-one]', d).onclick = () => { d.close(); go(0); }; $('[data-cup]', d).onclick = () => { d.close(); go(size); };
+}
+const cupName = n => `Turnier mit ${n} Spielen`;
 const opts = () => ({ onChange: changed, photo: db.photo, card: friends?.id || '' });
 
 // ---------- Installieren ----------
@@ -294,14 +309,15 @@ function friendSheet(f) {
   if ($('[data-go]', d)) $('[data-go]', d).onclick = () => { d.close(); if (open && screen === 'room') invite(f, open); else pickSheet(f); };
   $('[data-del]', d).onclick = () => confirmSheet(`${esc(f.name)} entfernen?`, 'Wenn ihr wieder zusammen spielt, steht er automatisch wieder in der Liste.', 'Entfernen', () => friends.remove(f.id));
 }
-function pickSheet(f) {
-  const d = sheet(`<h2>Was wollt ihr spielen?</h2><div class="picks">${GAMES.map(g => `<button data-g="${g.id}" style="--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.name}</b></button>`).join('')}</div><button class="btn quiet" data-close>Abbrechen</button>`);
+function pickSheet(f) { modeSheet(null, n => { if (n) { const r = Room.host('', db.name, opts(), n); show(r); invite(f, r); } else gamePick(f); }, f); }
+function gamePick(f) {
+  const d = sheet(`<h2>Was wollt ihr spielen?</h2><div class="picks">${GAMES.map(g => `<button data-g="${g.id}" style="--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.short || g.name}</b></button>`).join('')}</div><button class="btn quiet" data-close>Abbrechen</button>`);
   d.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => { d.close(); const r = Room.host(b.dataset.g, db.name, opts()); show(r); invite(f, r); }; });
 }
 // Die Einladung wird wiederholt, bis der Freund da ist, falls eine Nachricht verloren geht.
 function invite(f, room) {
   stopInvite();
-  const send = () => { if (open !== room || room.theirs || room.gone) return stopInvite(); friends.send(f.id, 'invite', { code: room.code, game: room.game }); };
+  const send = () => { if (open !== room || room.theirs || room.gone) return stopInvite(); friends.send(f.id, 'invite', { code: room.code, game: room.game, cup: room.mine.cup?.n }); };
   asked = { id: f.id, name: f.name, room, timer: setInterval(send, 4000) };
   send(); drawn = ''; paintRoom();
 }
@@ -327,7 +343,7 @@ function onInvite(f, m) {
   if (!same) {
     hideBanner();
     const el = document.createElement('div'); el.className = 'invite'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', 'Einladung');
-    el.innerHTML = `<div>${avatar(f.name, f.photo)}<p><b>${esc(f.name)}</b>lädt dich ein: ${g.name}</p><span class="pic">${g.pic}</span></div><div><button class="btn quiet" data-no>Ablehnen</button><button class="btn" data-yes>Mitspielen</button></div>`;
+    el.innerHTML = `<div>${avatar(f.name, f.photo)}<p><b>${esc(f.name)}</b>lädt dich ein: ${SIZES.includes(m.cup) ? cupName(m.cup) : g.name}</p><span class="pic">${SIZES.includes(m.cup) ? CUP : g.pic}</span></div><div><button class="btn quiet" data-no>Ablehnen</button><button class="btn" data-yes>Mitspielen</button></div>`;
     ($('dialog') || document.body).append(el); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(120);
     banner = { id: f.id, code: m.code, el };
     $('[data-no]', el).onclick = e => { e.stopPropagation(); refused = m.code; hideBanner(); friends.send(f.id, 'no'); };
@@ -353,19 +369,65 @@ addEventListener('pagehide', () => friends?.all('bye'));
 // ---------- Spiel ----------
 const errorText = r => (r.error === 'full' ? 'Bei diesem Spiel sind schon zwei Spieler dabei.' : 'Ihr habt verschiedene App-Versionen. Sucht beide in den Einstellungen nach Updates.');
 const WHY = { mate: 'Schachmatt', four: 'Vier in einer Reihe', three: 'Drei in einer Reihe', full: 'Das Brett ist voll', stalemate: 'Patt', material: 'Zu wenig Figuren zum Mattsetzen', repeat: 'Dreimal dieselbe Stellung', fifty: '50 Züge ohne Schlagen', agreed: 'Ihr habt euch geeinigt',
-  pairs: '* mehr Paare', stones: '* mehr Steine im Speicher', home: 'Alle Figuren im Ziel', zero: 'Genau auf null', cups: 'Alle Becher getroffen', nail: 'Der Nagel ist versenkt', points: '* mehr Punkte', pins: '* mehr Punkte', coins: 'Alle eigenen Steine versenkt', strokes: '* weniger Schläge gebraucht', fell: 'Der Turm ist umgekippt', tower: 'Der Turm hält', race: '* das bessere Ergebnis', crash: '*' };
+  pairs: '* mehr Paare', stones: '* mehr Steine im Speicher', home: 'Alle Figuren im Ziel', zero: 'Genau auf null', cups: 'Alle Becher getroffen', nail: 'Der Nagel ist versenkt', points: '* mehr Punkte', pins: '* mehr Punkte', coins: 'Alle eigenen Steine versenkt', strokes: '* weniger Schläge gebraucht', fell: 'Der Turm ist umgekippt', tower: 'Der Turm hält', race: '* das bessere Ergebnis', fleet: 'Alle Schiffe versenkt', taken: 'Alle Steine geschlagen', blocked: 'Kein Zug mehr möglich', quiet: 'Zu lange ohne Schlagen', cards: '* keine Karten mehr', eight: '* die Acht versenkt', early: 'Die Acht war zu früh im Loch', balls: '* weniger Kugeln übrig', crash: '*' };
 function resultText(r, v) {
   const won = v.result.winner === r.role, draw = v.result.winner < 0;
-  const why = v.result.why === 'resign' ? (won ? `${r.theirs.name} hat aufgegeben` : 'Du hast aufgegeben') : draw && !['stalemate', 'material', 'repeat', 'fifty', 'agreed', 'full', 'tower'].includes(v.result.why) ? 'Gleichstand' : v.result.why === 'crash' ? (won ? `${r.bot ? 'Der Bot' : r.theirs.name} ist zuerst gescheitert` : 'Du bist zuerst gescheitert') : WHY[v.result.why].replace('*', won ? 'Du hast' : r.bot ? 'Der Bot hat' : `${r.theirs.name} hat`);
+  const why = v.result.why === 'resign' ? (won ? `${r.theirs.name} hat aufgegeben` : 'Du hast aufgegeben') : draw && !['stalemate', 'material', 'repeat', 'fifty', 'agreed', 'full', 'tower', 'quiet'].includes(v.result.why) ? 'Gleichstand' : v.result.why === 'crash' ? (won ? `${r.bot ? 'Der Bot' : r.theirs.name} ist zuerst gescheitert` : 'Du bist zuerst gescheitert') : WHY[v.result.why].replace('*', won ? 'Du hast' : r.bot ? 'Der Bot hat' : `${r.theirs.name} hat`);
   return [draw ? 'Gleichstand' : won ? 'Triumph!' : 'Rückschlag', why === 'Gleichstand' ? 'Beide gleich gut' : why];
 }
 
 function show(room) {
   if (screen !== 'room') history.pushState({ room: 1 }, '');
-  screen = 'room'; open = room; drawn = '';
+  screen = 'room'; open = room; drawn = ''; unread = 0;
+  room.onChat = t => { if (open !== room) return; if ($('dialog[open] .talk')) paintTalk(); else { unread++; bubbleText('#them', t); paintChat(); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(60); } };
   save(); paintRoom(); scrollTo(0, 0);
 }
-const running = () => open && !open.bot && !open.gone && open.theirs && !open.view().result;
+const running = () => open && !open.bot && !open.gone && open.theirs && (v => !v.result || (v.cup && !v.cup.end))(open.view());
+// ---------- Chat ----------
+let unread = 0;
+const QUICK = ['Viel Glück!', 'Guter Zug!', 'Das war knapp!', 'Haha!', 'Beeil dich!', 'Warte kurz', 'Gut gespielt!', 'Nochmal?'];
+// Neue Nachricht als Sprechblase beim Spieler
+function bubbleText(who, t) {
+  const at = $(who), tb = $('.table'); if (!at || !tb) return;
+  $(`.say[data-w="${who}"]`)?.remove();
+  const r = at.getBoundingClientRect(), b = document.createElement('p'); b.className = 'say'; b.dataset.w = who; b.setAttribute('role', 'status'); b.textContent = t;
+  b.style.left = `${r.left + 14}px`; b.style.setProperty('--w', `${Math.min(300, innerWidth - r.left - 28)}px`); if (who === '#them') b.style.top = `${r.bottom + 8}px`; else b.style.bottom = `${innerHeight - r.top + 8}px`;
+  tb.append(b); setTimeout(() => b.remove(), 4500);
+}
+function paintChat() { const b = $('[data-chat]'); if (b) { b.classList.toggle('new', unread > 0); b.setAttribute('aria-label', unread ? `Chat, ${unread} neu` : 'Chat'); } }
+function paintTalk() {
+  const el = $('.talk'), r = open; if (!el || !r) return;
+  unread = 0; paintChat();
+  el.innerHTML = r.talk.length ? r.talk.map(m => `<p class="${m.me ? 'mine' : ''}">${esc(m.t)}</p>`).join('') : `<p class="none">Schreib ${esc(r.theirs?.name || 'deinem Freund')} etwas.</p>`;
+  el.scrollTop = el.scrollHeight;
+}
+function chatSheet() {
+  const r = open; if (!r || r.bot || !r.theirs) return;
+  const d = sheet(`<div class="chat"><h2>Chat mit ${esc(r.theirs.name)}</h2><div class="talk" role="log" aria-label="Nachrichten"></div><div class="quick">${QUICK.map(q => `<button type="button" data-q>${q}</button>`).join('')}</div>
+    <form><input name="t" maxlength="${CHAT_MAX / 2}" autocomplete="off" enterkeyhint="send" placeholder="Nachricht" aria-label="Nachricht"><button class="btn mini">Senden</button></form><button class="btn quiet" data-close>Zurück zum Spiel</button></div>`);
+  const send = t => { if (r.gone) return toast(`${r.theirs.name} ist nicht mehr da`); return r.say(t); };
+  d.querySelectorAll('[data-q]').forEach(b => { b.onclick = () => { if (send(b.textContent)) { d.close(); bubbleText('#me', b.textContent); } }; });
+  $('form', d).onsubmit = e => { e.preventDefault(); const i = e.target.t; if (send(i.value)) { i.value = ''; paintTalk(); } i.focus(); };
+  // Auf dem Handy über der Tastatur bleiben
+  const vv = window.visualViewport, lift = () => { d.style.paddingBottom = `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`; $('.talk', d).scrollTop = 1e6; };
+  vv?.addEventListener('resize', lift); d.addEventListener('close', () => vv?.removeEventListener('resize', lift));
+  document.activeElement?.blur(); paintTalk();
+}
+
+// ---------- Turnier ----------
+const cupTitle = c => (c.at > c.n ? 'Entscheidungsspiel' : `Turnier: Spiel ${c.at} von ${c.n}`);
+function cupStrip(r, c) {
+  const n = Math.max(c.n, c.log.length, c.end ? 0 : c.at);
+  return `<span>${c.end ? 'Turnier beendet' : cupTitle(c)}</span>${Array.from({ length: n }, (_, i) => `<i class="${i < c.log.length ? (c.log[i] < 0 ? 'd' : c.log[i] === r.role ? 'w' : 'l') : i === c.at - 1 ? 'now' : ''}"></i>`).join('')}`;
+}
+function cupSheet(r, c) {
+  const won = c.end.winner === r.role, even = c.end.winner < 0, pts = points(c.log), foe = esc(r.theirs.name);
+  const d = sheet(`<div class="podium ${won ? 'won' : ''}"><span class="pic">${CUP}</span><h2>${even ? 'Das Turnier endet gleich' : won ? 'Du gewinnst das Turnier!' : `${foe} gewinnt das Turnier`}</h2><p class="big">${pts[r.role]} : ${pts[1 - r.role]}</p></div>
+    <ul class="cuplist">${c.log.map((w, i) => { const g = GAMES.find(x => x.id === c.games[i]); return `<li style="--c:${g.color};--i:${i}"><span class="pic">${g.pic}</span><b>${g.name}</b><small class="${w < 0 ? 'd' : w === r.role ? 'w' : 'l'}">${w < 0 ? 'Gleichstand' : w === r.role ? 'Du' : foe}</small></li>`; }).join('')}</ul>
+    <button class="btn" data-again>Neues Turnier</button><button class="btn quiet" data-home>Zur Startseite</button><button class="btn quiet" data-close>Schließen</button>`);
+  $('[data-again]', d).onclick = () => { d.close(); if (open === r) r.nextRound(); }; $('[data-home]', d).onclick = () => { d.close(); if (open === r) leave(); };
+}
+
 function leave() {
   stopInvite();
   const r = open; open = null; save();
@@ -389,13 +451,15 @@ class Table {
   constructor(room, el) {
     const v = room.view();
     Object.assign(this, { room, el, round: v.round, side: v.side, race: v.race, shown: v.moves.length, hold: !v.race && !v.moves.length && !v.result, said: -1, busy: false, live: true, key: '' });
-    this.view = VIEWS[room.game](el, { side: v.side, play: m => room.play(m) });
+    room.onTell = null; // Livebilder ohne Speicherung, z. B. der Schläger des Gegners
+    this.link = { bot: !!room.bot, tell: x => room.tell(x), hear: f => { room.onTell = f; } };
+    this.view = VIEWS[room.game](el, { side: v.side, play: m => room.play(m), link: this.link });
     if (!v.race) this.view.show(v.state);
     if (this.hold) this.intro();
   }
   // Vor jeder Runde: 3, 2, 1
   async intro() {
-    await wait(this.round === 1 ? 1350 : 350);
+    await wait(this.round === 1 || this.room.mine.cup ? 1350 : 350);
     if (this.live) await countIn(this.el, 480, () => this.live);
     this.hold = false; if (this.live) paintRoom();
   }
@@ -420,7 +484,7 @@ class Table {
     }
     const v = room.view(), key = `${v.moves.length}:${v.myTurn}`;
     if (key !== this.key) { this.key = key; view.turn(v.state, v.myTurn); }
-    if (room.bot) room.think(room.game === 'pong' ? 0 : room.game === 'ludo' ? 220 : 550);
+    if (room.bot) room.think({ pong: 0, hockey: 0, ludo: 220, cards: 800 }[room.game] ?? 550);
   }
   // Wettlauf: Countdown, wenn beide bereit sind
   async race2() {
@@ -431,7 +495,7 @@ class Table {
     await countIn(this.el, 750, () => this.live);
     if (!this.live || room.view().result) return;
     room.report(0); room.beginRun?.();
-    this.view.run(room.seed(), n => room.report(n), n => room.report(n, true), { bot: !!room.bot, goal: room.goal?.score, fell: m => room.botOut(m), tell: x => room.tell(x), hear: f => { room.onTell = f; } });
+    this.view.run(room.seed(), n => room.report(n), n => room.report(n, true), { bot: !!room.bot, goal: room.goal?.score, fell: m => room.botOut(m), foe: () => room.view().theirRun?.score || 0, botScore: n => { room.botScore = n; }, ...this.link });
   }
   destroy() { this.live = false; (this.view.destroy || this.view.stop)?.(); }
 }
@@ -466,7 +530,7 @@ function paintHud() {
     const el = $(id); put($('.pl', el), player(r, v, g, p)); el.classList.toggle('turn', turn === p);
     const wins = done ? v.score[p] : r.mine.score[p]; if (put($('strong', el), String(wins)) && wins) nextTo($('strong', el), 'bump');
   }
-  const name = esc(r.bot ? 'Der Bot' : r.theirs.name), rally = r.game === 'pong' && table.state.ball;
+  const name = esc(r.bot ? 'Der Bot' : r.theirs.name), rally = (r.game === 'pong' && table.state.ball) || (r.game === 'hockey' && table.state.puck);
   $('.table').classList.toggle('t-me', turn === r.role && !table.hold); $('.table').classList.toggle('t-foe', turn === 1 - r.role && !table.hold);
   if (turn >= 0 && !table.hold && !rally && turn !== table.said) { table.said = turn; bubble(turn === r.role, name); }
   let text = '';
@@ -487,13 +551,15 @@ function paintHud() {
     table.party = true;
     const end = v.result.winner < 0 ? 'd' : won ? 'w' : 'l';
     if (record(db, { id: `${r.code}:${r.mine.round}`, game: r.game, end, foe: r.bot ? `Bot (${LEVELS[r.level]})` : r.theirs.name })) save();
+    if (v.cup?.end) { const t = table; setTimeout(() => { if (table === t && open === r && !$('dialog') && !r.gone) cupSheet(r, v.cup); }, 2300); }
     finale(table.el, v.result.why === 'mate' ? 'Schachmatt!' : v.result.winner < 0 ? 'Gleichstand' : won ? 'Triumph!' : 'Rückschlag', won ? 'won' : '');
     $('.table').classList.add(won ? 'winner' : v.result.winner < 0 ? 'even' : 'loser'); }
   const acts = r.gone ? '<button class="btn" data-a="home">Zur Startseite</button>'
-    : done ? (v.nextAsked ? `<p class="pulse">Warte auf ${name}</p>` : `<button class="btn" data-a="next">${r.bot ? 'Nochmal' : v.nextOffered ? 'Revanche annehmen' : 'Revanche'}</button>`)
+    : done ? (v.nextAsked ? `<p class="pulse">Warte auf ${name}</p>` : `<button class="btn" data-a="next">${r.bot ? 'Nochmal' : v.cup ? (v.cup.end ? 'Neues Turnier' : `Weiter: ${GAMES.find(x => x.id === v.cup.games[v.cup.log.length]).name}`) : v.nextOffered ? 'Revanche annehmen' : 'Revanche'}</button>`)
       : v.race ? (v.run ? '' : '<button class="btn" data-a="ready">Bereit</button>')
         : v.drawOffered ? '<button class="btn" data-a="draw">Annehmen</button>' : '';
   const tools = done || r.gone || v.race ? '' : (r.game === 'chess' && !r.bot && !v.drawAsked && !v.drawOffered ? `<button class="round" data-a="ask" aria-label="Unentschieden anbieten">${ICON.half}</button>` : '') + `<button class="round" data-a="resign" aria-label="Aufgeben">${ICON.flag}</button>`;
+  if (v.cup) put($('#cup'), cupStrip(r, v.cup)); paintChat(); if ($('[data-chat]')) $('[data-chat]').hidden = !!r.gone;
   put($('#actions'), acts); put($('#tools'), tools); $('.table').classList.toggle('big', !!acts || /<small>/.test(text));
   if (v.race && v.result) table.view.end?.(v.result.winner === r.role);
   $('.table').onclick = e => {
@@ -504,11 +570,11 @@ function paintHud() {
   };
 }
 function paintRoom() {
-  const r = open, v = r.view(), g = GAMES.find(x => x.id === r.game), head = `<header class="top"><button class="round" data-back aria-label="Zurück">${ICON.back}</button><h1>${g.name}</h1><span class="round ghost"></span></header>`;
+  const r = open, v = r.view(), g = GAMES.find(x => x.id === r.game), head = `<header class="top"><button class="round" data-back aria-label="Zurück">${ICON.back}</button><h1>${v.cup ? 'Turnier' : g.name}</h1><span class="round ghost"></span></header>`;
   if (v.waiting) {
     if (drawn !== 'wait') {
       app.innerHTML = `<div class="screen">${head}<section class="lobby"><p>Sag deinem Freund diesen Code:</p><div class="bigcode" aria-label="${r.code.split('').join(' ')}">${r.code.split('').map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</div>
-        <button class="btn" data-share>${ICON.share}Code verschicken</button><div class="radar"><span class="pic">${g.pic}</span></div><p class="pulse">Warte auf deinen Freund</p><p class="hint">Er öffnet Game Time, tippt auf „Code eingeben“ und schreibt den Code ab. Dann geht es sofort los.</p><p class="net" role="status"></p></section><section id="friends" aria-label="Freunde"></section></div>`;
+        <button class="btn" data-share>${ICON.share}Code verschicken</button><div class="radar"><span class="pic">${v.cup ? CUP : g.pic}</span></div>${v.cup ? `<p class="how">${cupName(v.cup.n)}. Es geht los mit ${g.name}.</p>` : ''}<p class="pulse">Warte auf deinen Freund</p><p class="hint">Er öffnet Game Time, tippt auf „Code eingeben“ und schreibt den Code ab. Dann geht es sofort los.</p><p class="net" role="status"></p></section><section id="friends" aria-label="Freunde"></section></div>`;
       $('[data-back]').onclick = askLeave; $('[data-share]').onclick = () => share(r); drawn = 'wait';
       if (asked) { $('.lobby .pulse').textContent = `Warte auf ${asked.name}`; $('.lobby .hint').textContent = `Die Einladung ist raus. Sobald ${asked.name} auf „Mitspielen“ tippt, geht es los.`; }
     }
@@ -519,8 +585,9 @@ function paintRoom() {
   const key = `play:${v.round}`;
   if (drawn !== key) {
     table?.destroy(); table = null;
-    app.innerHTML = `<div class="play"><section class="table" data-g="${r.game}" style="--c:${g.color}"><button class="round" data-back aria-label="Zurück">${ICON.back}</button><div class="who" id="them"><div class="pl"></div><strong aria-label="Siege"></strong></div><div id="board"></div><div class="info"><p id="status" role="status"></p><div id="actions"></div></div><div class="who" id="me"><div class="pl"></div><strong aria-label="Siege"></strong></div><div id="tools"></div></section>
-      <div class="versus" aria-hidden="true"><em>${g.name}</em><b>${avatar(r.mine.name, db.photo, 'var(--red)')}${esc(r.mine.name)}</b><i>gegen</i><b data-foe>${avatar(r.theirs.name, r.face, 'var(--yellow)', r.bot)}${esc(r.bot ? 'Bot' : r.theirs.name)}</b></div></div>`;
+    app.innerHTML = `<div class="play"><section class="table" data-g="${r.game}" style="--c:${g.color}"><button class="round" data-back aria-label="Zurück">${ICON.back}</button><div class="who" id="them"><div class="pl"></div><strong aria-label="Siege"></strong>${r.bot ? '' : `<button class="round" data-chat aria-label="Chat">${ICON.chat}</button>`}</div><div id="board"></div><div class="info">${v.cup ? '<p id="cup"></p>' : ''}<p id="status" role="status"></p><div id="actions"></div></div><div class="who" id="me"><div class="pl"></div><strong aria-label="Siege"></strong></div><div id="tools"></div></section>
+      <div class="versus" aria-hidden="true"><em>${v.cup ? `<small>${cupTitle(v.cup)}</small>` : ''}${g.name}</em><b>${avatar(r.mine.name, db.photo, 'var(--red)')}${esc(r.mine.name)}</b><i>gegen</i><b data-foe>${avatar(r.theirs.name, r.face, 'var(--yellow)', r.bot)}${esc(r.bot ? 'Bot' : r.theirs.name)}</b></div></div>`;
+    if ($('[data-chat]')) $('[data-chat]').onclick = chatSheet;
     $('[data-back]').onclick = askLeave; const vs = $('.versus'); setTimeout(() => vs.remove(), 1500);
     drawn = key; table = new Table(r, $('#board'));
     if (v.race) $('#board').innerHTML = `<div class="poster" style="--c:${g.color}"><span class="pic">${g.pic}</span></div>`;
@@ -532,7 +599,7 @@ function paintRoom() {
 }
 
 async function share(r) {
-  const text = `Spiel mit mir ${GAMES.find(g => g.id === r.game).name} auf Game Time! Mein Code: ${r.code}`;
+  const text = `Spiel mit mir ${r.mine.cup ? `ein ${cupName(r.mine.cup.n)}` : GAMES.find(g => g.id === r.game).name} auf Game Time! Mein Code: ${r.code}`;
   return send(text, site());
 }
 async function send(text, url) {
@@ -571,7 +638,7 @@ function settings() {
     <h3>Hintergrund</h3>${dots('ground', GROUNDS, id => groundOf(id).line)}<h3>Knöpfe und persönlicher Code</h3>${dots('accent', ACCENTS, accentOf)}
     <button class="row" data-update><span>Nach Updates suchen<small>Version ${VERSION.slice(4)}</small></span>${ICON.next}</button>
     ${installed() ? '' : `<button class="row" data-inst><span>App installieren<small>Auch ohne Internet spielen</small></span>${ICON.next}</button>`}${document.fullscreenEnabled && !matchMedia('(display-mode:fullscreen)').matches ? `<button class="row" data-full><span>${document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild'}<small>Nutzt den ganzen Bildschirm</small></span>${ICON.next}</button>` : ''}
-    <p class="hint">Gegen den Bot spielst du auch ohne Internet. Bei Online-Spielen gehen Züge, Name und Foto verschlüsselt über einen öffentlichen Vermittlungsdienst. Wer den Code kennt, kann sie sehen. Gib ihn nur deinem Mitspieler. Freunde sehen, ob du die App gerade offen hast. Deine Bilanz bleibt auf diesem Handy.</p>
+    <p class="hint">Gegen den Bot spielst du auch ohne Internet. Bei Online-Spielen gehen Züge, Chat, Name und Foto verschlüsselt über einen öffentlichen Vermittlungsdienst. Wer den Code kennt, kann sie sehen. Gib ihn nur deinem Mitspieler. Freunde sehen, ob du die App gerade offen hast. Deine Bilanz bleibt auf diesem Handy.</p>
     <button class="btn quiet" data-close>Fertig</button>`);
   d.querySelectorAll('[data-c]').forEach(b => { b.onclick = () => { db.theme = { ...db.theme, [b.dataset.k]: b.dataset.c }; save(); paintTheme(db.theme); d.querySelectorAll(`[data-k=${b.dataset.k}]`).forEach(x => x.setAttribute('aria-checked', x === b)); if (screen === 'profile') paintProfile(); }; });
   $('[data-update]', d).onclick = update;
