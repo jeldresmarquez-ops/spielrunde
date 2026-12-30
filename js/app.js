@@ -5,17 +5,18 @@ import { RULES } from './rules/index.js';
 import { nextTo, wait } from './views/kit.js';
 import { avatar, esc, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v2.1.0'; // muss zu sw.js passen
+const VERSION = 'sr-v2.2.0'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
 const ICON = {
   back: line('M15 5l-7 7 7 7'), gear: line('M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5'),
   trophy: line('M8 4h8v6a4 4 0 0 1-8 0zM8 5.500H4.500C4.500 9 6 11 8.500 11M16 5.500h3.500C19.500 9 18 11 15.500 11M12 14v4M8 20h8'),
+  flag: line('M6 21V4M6 5c4-2 7 2 12 0v9c-5 2-8-2-12 0'), half: line('M7 7l5 5-5 5M17 7l-5 5 5 5'), plus: line('M12 4v11M7.500 10.500 12 15l4.500-4.500M5 20h14'),
   next: line('M9 5l7 7-7 7'), share: line('M12 15V4M8 7.500 12 4l4 3.500M6 12v7h12v-7'),
 };
 
-let db = { name: '', photo: '', joined: false, level: 0, room: null, tally: {}, log: [] };
+let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [] };
 try { const old = JSON.parse(localStorage.getItem(KEY)) || {}; for (const k in db) if (old[k] !== undefined && old[k] !== null) db[k] = old[k]; } catch { /* erster Start */ }
 const app = $('#app');
 let open = null, screen = 'home', table = null, drawn = '';
@@ -54,7 +55,7 @@ function confirmSheet(title, text, yes, action) {
 
 // ---------- Startseite ----------
 function home() {
-  if (!db.joined) return welcome();
+  if (!db.joined) return !db.web && !installed() && phone ? install() : welcome();
   screen = 'home'; open = null; drawn = ''; table?.destroy(); table = null;
   app.innerHTML = `<div class="screen">
     <header class="top"><h1>${[...'Spielrunde'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</h1><nav><button class="round" data-stats aria-label="Bilanz">${ICON.trophy}</button><button class="round me" data-profile aria-label="Mein Profil">${avatar(db.name, db.photo)}</button></nav></header>
@@ -72,10 +73,30 @@ function gameSheet(g) {
     <button class="btn" data-bot>Alleine gegen den Bot</button><button class="btn blue" data-online>Online gegen einen Freund</button><button class="btn quiet" data-close>Zurück</button>`);
   d.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { db.level = Number(b.dataset.l); save(); $('.levels', d).style.setProperty('--l', db.level); d.querySelectorAll('[data-l]').forEach(x => x.setAttribute('aria-checked', x === b)); }; });
   $('[data-bot]', d).onclick = () => { d.close(); show(BotRoom.start(g.id, db.name, db.level, opts())); };
-  $('[data-online]', d).onclick = () => { d.close(); show(Room.host(g.id, db.name, opts())); };
+  $('[data-online]', d).onclick = () => { if (!navigator.onLine) return toast('Dafür brauchst du Internet. Gegen den Bot geht es auch ohne.'); d.close(); show(Room.host(g.id, db.name, opts())); };
 }
 
 const opts = () => ({ onChange: changed, photo: db.photo });
+
+// ---------- Installieren ----------
+const installed = () => navigator.standalone === true || ['standalone', 'fullscreen'].some(m => matchMedia(`(display-mode:${m})`).matches);
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), phone = apple || /Android/.test(navigator.userAgent);
+let prompt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; if (screen === 'install') install(); });
+addEventListener('appinstalled', () => { prompt = null; if (screen === 'install') install(true); else toast('Spielrunde ist installiert'); });
+async function installNow() { const p = prompt; prompt = null; if (!p) return; await p.prompt(); if ((await p.userChoice).outcome !== 'accepted' && screen === 'install') install(); }
+const STEPS = apple ? [['share', 'Tippe auf das Teilen-Zeichen. Es kann auch hinter den drei Punkten stecken.'], ['plus', 'Tippe auf „Zum Home-Bildschirm“.'], ['next', 'Tippe auf „Hinzufügen“ und öffne Spielrunde dort.']]
+  : [['gear', 'Tippe oben rechts auf die drei Punkte.'], ['plus', 'Tippe auf „App installieren“ oder „Zum Startbildschirm“.'], ['next', 'Öffne Spielrunde von deinem Startbildschirm.']];
+const steps = () => `<ol class="steps">${STEPS.map(([i, t]) => `<li><span>${ICON[i]}</span>${t}</li>`).join('')}</ol>`;
+function install(done = false) {
+  screen = 'install';
+  app.innerHTML = `<div class="screen welcome install"><img src="icons/icon-192.png" alt=""><h2>${done ? 'Spielrunde ist installiert' : 'Spielrunde installieren'}</h2>
+    <p>${done ? 'Öffne die App jetzt von deinem Startbildschirm.' : 'Dann hast du die App auf deinem Startbildschirm und kannst auch ohne Internet spielen.'}</p>
+    ${done ? '' : prompt ? '<button class="btn" data-install>Jetzt installieren</button>' : steps()}<button class="link" data-web>Ohne Installieren weiter</button></div>`;
+  $('[data-web]').onclick = () => { db.web = true; save(); home(); };
+  if ($('[data-install]')) $('[data-install]').onclick = installNow;
+}
+function installSheet() { if (prompt) return installNow(); sheet(`<h2>App installieren</h2>${phone ? steps() : '<p>Klicke im Browser rechts in der Adresszeile auf das Installieren-Zeichen. In Chrome und Edge geht das.</p>'}<button class="btn quiet" data-close>Schließen</button>`); }
 
 // ---------- Anmeldung und Profil ----------
 const profileForm = (title, text, button) => `<form class="profile"><h2>${title}</h2><p>${text}</p>
@@ -161,10 +182,10 @@ function joinSheet() {
 // ---------- Spiel ----------
 const errorText = r => (r.error === 'full' ? 'Bei diesem Spiel sind schon zwei Spieler dabei.' : 'Ihr habt verschiedene App-Versionen. Sucht beide in den Einstellungen nach Updates.');
 const WHY = { mate: 'Schachmatt', four: 'Vier in einer Reihe', three: 'Drei in einer Reihe', full: 'Das Brett ist voll', stalemate: 'Patt', material: 'Zu wenig Figuren zum Mattsetzen', repeat: 'Dreimal dieselbe Stellung', fifty: '50 Züge ohne Schlagen', agreed: 'Ihr habt euch geeinigt',
-  pairs: '* mehr Paare', stones: '* mehr Steine im Speicher', home: 'Alle Figuren im Ziel', zero: 'Genau auf null', cups: 'Alle Becher getroffen', nail: 'Der Nagel ist versenkt', points: '* mehr Punkte', pins: '* mehr Punkte', coins: 'Alle eigenen Steine versenkt', strokes: '* weniger Schläge gebraucht', fell: 'Der Turm ist umgekippt', tower: 'Der Turm hält', race: '* das bessere Ergebnis' };
+  pairs: '* mehr Paare', stones: '* mehr Steine im Speicher', home: 'Alle Figuren im Ziel', zero: 'Genau auf null', cups: 'Alle Becher getroffen', nail: 'Der Nagel ist versenkt', points: '* mehr Punkte', pins: '* mehr Punkte', coins: 'Alle eigenen Steine versenkt', strokes: '* weniger Schläge gebraucht', fell: 'Der Turm ist umgekippt', tower: 'Der Turm hält', race: '* das bessere Ergebnis', crash: '*' };
 function resultText(r, v) {
   const won = v.result.winner === r.role, draw = v.result.winner < 0;
-  const why = v.result.why === 'resign' ? (won ? `${r.theirs.name} hat aufgegeben` : 'Du hast aufgegeben') : draw && !['stalemate', 'material', 'repeat', 'fifty', 'agreed', 'full', 'tower'].includes(v.result.why) ? 'Gleichstand' : WHY[v.result.why].replace('*', won ? 'Du hast' : r.bot ? 'Der Bot hat' : `${r.theirs.name} hat`);
+  const why = v.result.why === 'resign' ? (won ? `${r.theirs.name} hat aufgegeben` : 'Du hast aufgegeben') : draw && !['stalemate', 'material', 'repeat', 'fifty', 'agreed', 'full', 'tower'].includes(v.result.why) ? 'Gleichstand' : v.result.why === 'crash' ? (won ? `${r.bot ? 'Der Bot' : r.theirs.name} ist zuerst gescheitert` : 'Du bist zuerst gescheitert') : WHY[v.result.why].replace('*', won ? 'Du hast' : r.bot ? 'Der Bot hat' : `${r.theirs.name} hat`);
   return [draw ? 'Gleichstand' : won ? 'Triumph!' : 'Rückschlag', why === 'Gleichstand' ? 'Beide gleich gut' : why];
 }
 
@@ -240,7 +261,7 @@ function player(r, v, g, p) {
   const run = me ? v.run : v.theirRun;
   const note = v.race ? (run ? `${run.score} ${run.score === 1 ? rules.one : rules.unit}${run.done ? ', fertig' : ''}` : '') : rules.tally ? rules.tally(table.state, side) : g.sides[side];
   const away = !me && !r.bot && !r.opponentHere ? '<em>nicht da</em>' : '';
-  return `${avatar(me ? r.mine.name : r.theirs.name, me ? db.photo : r.face, g.chips[side], !me && r.bot)}<b>${esc(me ? r.mine.name : r.bot ? `Bot (${LEVELS[r.level]})` : r.theirs.name)}</b><small>${note}</small>${away}`;
+  return `${avatar(me ? r.mine.name : r.theirs.name, me ? db.photo : r.face, g.chips[side], !me && r.bot)}<span class="tx"><b>${esc(me ? r.mine.name : r.bot ? `Bot (${LEVELS[r.level]})` : r.theirs.name)}</b><small>${note}</small>${away}</span>`;
 }
 const put = (el, html) => { if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; return true; } return false; };
 function paintHud() {
@@ -273,11 +294,14 @@ function paintHud() {
   const acts = r.gone ? '<button class="btn" data-a="home">Zur Startseite</button>'
     : done ? (v.nextAsked ? `<p class="pulse">Warte auf ${name}</p>` : `<button class="btn" data-a="next">${r.bot ? 'Nochmal' : v.nextOffered ? 'Revanche annehmen' : 'Revanche'}</button>`)
       : v.race ? (v.run ? '' : '<button class="btn" data-a="ready">Bereit</button>')
-        : (v.drawOffered ? '<button class="btn" data-a="draw">Annehmen</button>' : r.game === 'chess' && !r.bot && !v.drawAsked ? '<button class="btn quiet" data-a="draw">Unentschieden anbieten</button>' : '') + '<button class="btn quiet" data-a="resign">Aufgeben</button>';
-  const box = $('#actions'); put(box, acts);
-  box.onclick = e => {
+        : v.drawOffered ? '<button class="btn" data-a="draw">Annehmen</button>' : '';
+  const tools = done || r.gone || v.race ? '' : (r.game === 'chess' && !r.bot && !v.drawAsked && !v.drawOffered ? `<button class="round" data-a="ask" aria-label="Unentschieden anbieten">${ICON.half}</button>` : '') + `<button class="round" data-a="resign" aria-label="Aufgeben">${ICON.flag}</button>`;
+  put($('#actions'), acts); put($('#tools'), tools); $('.table').classList.toggle('big', !!acts || /<small>/.test(text));
+  if (v.race && v.result) table.view.end?.();
+  $('.table').onclick = e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'next') r.nextRound(); if (a === 'draw') r.offerDraw(); if (a === 'ready') r.ready4run(); if (a === 'home') leave();
+    if (a === 'ask') confirmSheet('Unentschieden anbieten?', `${name} kann annehmen oder weiterspielen.`, 'Anbieten', () => r.offerDraw());
     if (a === 'resign') confirmSheet('Aufgeben?', `Dann gewinnt ${r.bot ? 'der Bot' : name} diese Runde.`, 'Aufgeben', () => r.resign());
   };
 }
@@ -293,12 +317,11 @@ function paintRoom() {
     return;
   }
   const key = `play:${v.round}`;
-  const fresh = drawn !== key;
-  if (fresh) {
+  if (drawn !== key) {
     table?.destroy(); table = null;
-    app.innerHTML = `<div class="screen">${head}<section class="table" data-g="${r.game}"><div class="who" id="them"><div class="pl"></div><strong aria-label="Siege"></strong></div><div id="board"></div><div class="who" id="me"><div class="pl"></div><strong aria-label="Siege"></strong></div><p id="status" role="status"></p><div id="actions"></div></section>
-      <div class="versus" aria-hidden="true"><b>${avatar(r.mine.name, db.photo, 'var(--red)')}${esc(r.mine.name)}</b><i>gegen</i><b data-foe>${avatar(r.theirs.name, r.face, 'var(--yellow)', r.bot)}${esc(r.bot ? 'Bot' : r.theirs.name)}</b></div></div>`;
-    $('[data-back]').onclick = askLeave; fitter.disconnect(); fitter.observe($('.table')); const vs = $('.versus'); setTimeout(() => vs.remove(), 1500);
+    app.innerHTML = `<div class="play"><section class="table" data-g="${r.game}" style="--c:${g.color}"><button class="round" data-back aria-label="Zurück">${ICON.back}</button><div class="who" id="them"><div class="pl"></div><strong aria-label="Siege"></strong></div><div id="board"></div><div class="info"><p id="status" role="status"></p><div id="actions"></div></div><div class="who" id="me"><div class="pl"></div><strong aria-label="Siege"></strong></div><div id="tools"></div></section>
+      <div class="versus" aria-hidden="true"><em>${g.name}</em><b>${avatar(r.mine.name, db.photo, 'var(--red)')}${esc(r.mine.name)}</b><i>gegen</i><b data-foe>${avatar(r.theirs.name, r.face, 'var(--yellow)', r.bot)}${esc(r.bot ? 'Bot' : r.theirs.name)}</b></div></div>`;
+    $('[data-back]').onclick = askLeave; const vs = $('.versus'); setTimeout(() => vs.remove(), 1500);
     drawn = key; table = new Table(r, $('#board'));
     if (v.race) $('#board').innerHTML = `<div class="poster" style="--c:${g.color}"><span class="pic">${g.pic}</span></div>`;
   }
@@ -306,22 +329,7 @@ function paintRoom() {
   if (foe && r.face && !$('img', foe)) $('.face', foe).outerHTML = avatar(r.theirs.name, r.face, 'var(--yellow)');
   paintHud();
   if (v.race) table.race2(); else table.sync();
-  fit(fresh);
 }
-
-// Spielfeld so weit verkleinern, dass alles ohne Scrollen auf das Handy passt
-let trim = 0;
-function fit(fresh = false) {
-  if (fresh) { trim = 0; app.style.setProperty('--trim', '0px'); }
-  if (screen !== 'room' || !$('.table')) return;
-  for (let i = 0; i < 12; i++) {
-    const over = Math.ceil(app.getBoundingClientRect().height - innerHeight);
-    if (over <= 0 || trim > 600) return;
-    trim += over; app.style.setProperty('--trim', `${trim}px`);
-  }
-}
-const fitter = new ResizeObserver(() => fit());
-addEventListener('resize', () => fit(true));
 
 async function share(r) {
   const text = `Spiel mit mir ${GAMES.find(g => g.id === r.game).name} auf Spielrunde! Mein Code: ${r.code}`;
@@ -337,10 +345,13 @@ function settings() {
   const d = sheet(`<h2>Profil und Einstellungen</h2>
     <button class="row" data-name>${avatar(db.name, db.photo)}<span>${esc(db.name)}<small>Name und Foto ändern</small></span>${ICON.next}</button>
     <button class="row" data-update><span>Nach Updates suchen<small>Version ${VERSION.slice(4)}</small></span>${ICON.next}</button>
-    <p class="hint">Bei Online-Spielen gehen Züge, Name und Foto verschlüsselt über einen öffentlichen Vermittlungsdienst. Wer den Code kennt, kann sie sehen. Gib ihn nur deinem Mitspieler. Deine Bilanz bleibt auf diesem Handy.</p>
+    ${installed() ? '' : `<button class="row" data-inst><span>App installieren<small>Auch ohne Internet spielen</small></span>${ICON.next}</button>`}${document.fullscreenEnabled && !matchMedia('(display-mode:fullscreen)').matches ? `<button class="row" data-full><span>${document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild'}<small>Nutzt den ganzen Bildschirm</small></span>${ICON.next}</button>` : ''}
+    <p class="hint">Gegen den Bot spielst du auch ohne Internet. Bei Online-Spielen gehen Züge, Name und Foto verschlüsselt über einen öffentlichen Vermittlungsdienst. Wer den Code kennt, kann sie sehen. Gib ihn nur deinem Mitspieler. Deine Bilanz bleibt auf diesem Handy.</p>
     <button class="btn quiet" data-close>Schließen</button>`);
   $('[data-name]', d).onclick = profileSheet;
   $('[data-update]', d).onclick = update;
+  if ($('[data-inst]', d)) $('[data-inst]', d).onclick = () => { d.close(); installSheet(); };
+  if ($('[data-full]', d)) $('[data-full]', d).onclick = () => { d.close(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('Vollbild geht hier nicht')); };
 }
 async function update() {
   try {
@@ -363,4 +374,4 @@ const kept = db.room;
 history.replaceState(null, '');
 home();
 if (kept && db.joined) { try { show(new Room(kept, opts())); } catch { home(); } }
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('sw'))) navigator.serviceWorker.register('sw.js').catch(() => {});

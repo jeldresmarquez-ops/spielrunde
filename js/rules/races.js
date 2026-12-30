@@ -38,7 +38,8 @@ export const fruit = { ...race('Früchte', 40, [22, 40, 58], [6, 6, 6]),
     }
     return out;
   } };
-export const gravity = { ...race('Meter', (level, r) => 0, [140, 330, 620], [50, 80, 110]),
+// sudden: Wer zuerst scheitert, verliert sofort – der andere muss nicht zu Ende spielen.
+export const gravity = { ...race('Meter', (level, r) => 0, [140, 330, 620], [50, 80, 110]), sudden: true,
   // Hindernisse in Metern: at Position, up = an der Decke, w Breite, h Höhe
   course(seed) {
     const r = rng(seed), out = [];

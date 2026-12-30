@@ -47,7 +47,7 @@ export class Room {
     this.faces = {};
     this.error = null;
     // App mitten im Wettlauf neu geladen: Der bisherige Punktestand zählt.
-    if (this.mine.run?.started && !this.mine.run.done) { this.mine.run = { ...this.mine.run, done: true }; this.bump(); }
+    if (this.mine.run?.started && !this.mine.run.done) { this.mine.run = { ...this.mine.run, done: true, out: true }; this.bump(); }
     this.ready = this.connect();
   }
 
@@ -176,6 +176,14 @@ export class Room {
 
   bump() { this.mine.seq = Math.max(Date.now(), this.mine.seq + 1); }
 
+  // „Wer zuerst scheitert, verliert“: Ist der Gegner raus und ich noch im Rennen, ist sofort Schluss.
+  settle() {
+    const a = this.mine, b = this.theirs, r = a.run;
+    if (!RULES[a.game]?.sudden || b?.round !== a.round || !b.run?.out || !r?.ready || r.done) return false;
+    a.run = { ...r, started: true, done: true, out: false };
+    return true;
+  }
+
   // Übernimmt vom Gegner, was neuer ist. Gibt true zurück, wenn sich der eigene Stand geändert hat.
   merge() {
     const a = this.mine, b = this.theirs;
@@ -188,6 +196,7 @@ export class Room {
       if (b.moves.length > a.moves.length && a.moves.every((m, i) => m === b.moves[i])) { a.moves = [...b.moves]; changed = true; }
       if (a.next === a.round + 1 && b.next === a.round + 1 && this.view().result) { this.advance(); changed = true; }
     }
+    if (this.settle()) changed = true;
     if (changed) this.bump();
     return changed;
   }
@@ -212,7 +221,9 @@ export class Room {
     let result = null, turn = -1;
     const run = a.run || null, theirRun = (same && b.run) || null;
     if (g.race) {
-      if (run?.done && theirRun?.done) result = { winner: run.score === theirRun.score ? -1 : (run.score > theirRun.score) === (this.role === 0) ? 0 : 1, why: 'race' };
+      const lost = g.sudden && run?.done && theirRun?.done && run.out !== theirRun.out;
+      if (lost) result = { winner: run.out ? 1 - this.role : this.role, why: 'crash' };
+      else if (run?.done && theirRun?.done) result = { winner: run.score === theirRun.score ? -1 : (run.score > theirRun.score) === (this.role === 0) ? 0 : 1, why: 'race' };
     } else {
       turn = playerOf(state.turn);
       result = g.result(state);
@@ -247,7 +258,7 @@ export class Room {
   report(score, done = false) {
     const r = this.mine.run;
     if (!r || r.done) return;
-    this.mine.run = { ...r, started: true, score, done };
+    this.mine.run = { ...r, started: true, score, done, out: done };
     // Zwischenstände höchstens zweimal pro Sekunde senden
     if (done || Date.now() - (this.told || 0) > 500) { this.told = Date.now(); this.commit(); }
   }
@@ -307,7 +318,11 @@ export class BotRoom extends Room {
     this.mine.moves = [...this.mine.moves, move];
     this.onChange(this);
   }
-  commit() { this.onChange(this); }
+  commit() {
+    // Ich bin gescheitert: Der Bot gewinnt sofort.
+    if (RULES[this.game].sudden && this.mine.run?.out && this.theirs.run && !this.theirs.run.done) { clearInterval(this.runner); this.theirs.run = { ...this.theirs.run, done: true, out: false }; }
+    this.onChange(this);
+  }
   ready4run() { this.theirs.run = { ready: true, started: true, score: 0, done: false }; super.ready4run(); }
   beginRun() {
     const goal = RULES[this.game].bot(this.level, Math.random), from = Date.now(), { round } = this.mine;
@@ -315,7 +330,8 @@ export class BotRoom extends Room {
     this.runner = setInterval(() => {
       const k = Math.min(1, (Date.now() - from) / 1000 / goal.time);
       if (this.closed || this.mine.round !== round) return clearInterval(this.runner);
-      this.theirs.run = { ready: true, started: true, score: Math.round(goal.score * k), done: k === 1 };
+      this.theirs.run = { ready: true, started: true, score: Math.round(goal.score * k), done: k === 1, out: k === 1 };
+      this.settle();
       if (k === 1) clearInterval(this.runner);
       this.onChange(this);
     }, 400);

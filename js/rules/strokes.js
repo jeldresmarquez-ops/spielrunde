@@ -20,7 +20,14 @@ export function strokes({ courses, shot, far, tries, wobble, aim }) {
     return n;
   }
   const total = (s, side) => s.card[side].reduce((a, b) => a + b, 0) + (s.card[side].length === s.hole ? s.balls[side].n : 0);
-  const result = s => { if (s.card[0].length < HOLES) return null; const [a, b] = [total(s, 0), total(s, 1)]; return { winner: a === b ? -1 : a < b ? 0 : 1, why: 'strokes' }; };
+  const result = s => {
+    if (s.card[0].length < HOLES) {
+      // Letzte Bahn: Schluss, wenn der andere selbst mit dem nächsten Schlag nicht mehr aufholt
+      const i = s.balls.findIndex(b => b.done);
+      return s.hole === HOLES - 1 && i >= 0 && total(s, 1 - i) + 1 > total(s, i) ? { winner: i, why: 'strokes' } : null;
+    }
+     const [a, b] = [total(s, 0), total(s, 1)]; return { winner: a === b ? -1 : a < b ? 0 : 1, why: 'strokes' };
+  };
   const tally = (s, side) => `${total(s, side)} ${total(s, side) === 1 ? 'Schlag' : 'Schläge'}`;
   function bot(s, level, r) {
     const c = s.courses[s.hole], b = s.balls[s.turn];

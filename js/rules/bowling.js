@@ -60,9 +60,20 @@ export function points(frames) {
   });
   return sum;
 }
+// Höchstens erreichbar, wenn ab jetzt alles umfällt
+function best(frames) {
+  const all = Array.from({ length: FRAMES }, (_, i) => [...(frames[i] || [])]);
+  all.forEach((f, i) => {
+    if (i < FRAMES - 1) { if (!f.length) f.push(10); else if (f.length === 1 && f[0] < 10) f.push(10 - f[0]); return; }
+    if (f.length === 1 && f[0] < 10) f.push(10 - f[0]);
+    while (f.length < 3 && !finished(all)) f.push(10);
+  });
+  return points(all);
+}
 export function result(s) {
-  if (!s.rolls.every(finished)) return null;
   const [a, b] = s.rolls.map(points);
+  // Schluss, sobald alle fertig sind oder einer nicht mehr einzuholen ist
+  if (!s.rolls.every(finished) && a <= best(s.rolls[1]) && b <= best(s.rolls[0])) return null;
   return { winner: a === b ? -1 : a > b ? 0 : 1, why: 'pins' };
 }
 export const tally = (s, side) => `${points(s.rolls[side])} Punkte`;

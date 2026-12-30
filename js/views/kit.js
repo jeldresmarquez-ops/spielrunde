@@ -15,10 +15,21 @@ export async function tween(ms, f, e = ease.out) {
   for (;;) { const k = Math.min(1, (performance.now() - t0) / ms); f(e(k), k); if (k === 1) return; await frame(); }
 }
 // Zeichenfläche mit fester logischer Größe. draw(ctx, sekunden, dt) läuft bei jedem Bild.
-export function stage(el, w, h, draw) {
+// Die Fläche füllt immer den ganzen Platz. w × h ist der sichere Bereich in der Mitte; tall/wide: dieser Bereich
+// wächst mit (st.w, st.h), sonst bleibt er gleich. draw bekommt B = sichtbarer Ausschnitt für Hintergründe.
+export function stage(el, w0, h0, draw, { tall = 1, wide = 1 } = {}) {
+  let w = w0, h = h0, k1 = 1, B = { x0: 0, y0: 0, x1: w, y1: h, w, h };
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
-  cv.className = 'cv'; cv.style.aspectRatio = `${w}/${h}`; cv.style.setProperty('--ratio', w / h);
+  cv.className = 'cv';
   el.replaceChildren(cv);
+  const measure = () => {
+    const cw = cv.clientWidth || w0, ch = cv.clientHeight || h0; k1 = Math.min(cw / w0, ch / h0);
+    w = Math.min(cw / k1, w0 * wide); h = Math.min(ch / k1, h0 * tall);
+    const x0 = (w - cw / k1) / 2, y0 = (h - ch / k1) / 2;
+    B = { x0, y0, x1: x0 + cw / k1, y1: y0 + ch / k1, w: cw / k1, h: ch / k1 };
+    return [cw, ch];
+  };
+  measure();
   let live = true, last = performance.now();
   const sparks = [], notes = [];
   (async () => {
@@ -26,13 +37,12 @@ export function stage(el, w, h, draw) {
       const now = await frame();
       if (!live) return;
       const dt = Math.min(.05, (now - last) / 1000); last = now;
-      const d = Math.min(3, window.devicePixelRatio || 1), W = Math.round((cv.clientWidth || w) * d);
-      if (cv.width !== W) { cv.width = W; cv.height = Math.round(W * h / w); }
-      const k = cv.width / w;
-      ctx.setTransform(k, 0, 0, k, 0, 0);
-      ctx.clearRect(0, 0, w, h); ctx.lineCap = ctx.lineJoin = 'round';
-      draw(ctx, now / 1000, dt);
-      ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1;
+      const d = Math.min(3, window.devicePixelRatio || 1), [W, H] = measure().map(v => Math.round(v * d));
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      const k = k1 * d, base = () => ctx.setTransform(k, 0, 0, k, -B.x0 * k, -B.y0 * k);
+      base(); ctx.clearRect(B.x0, B.y0, B.w, B.h); ctx.lineCap = ctx.lineJoin = 'round';
+      draw(ctx, now / 1000, dt, B);
+      base(); ctx.globalAlpha = 1;
       for (let i = sparks.length; i--;) {
         const s = sparks[i]; s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += s.g * dt;
         if (s.t > s.life) { sparks.splice(i, 1); continue; }
@@ -48,8 +58,8 @@ export function stage(el, w, h, draw) {
       ctx.globalAlpha = 1;
     }
   })();
-  return { cv, w, h,
-    at: e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * w, (e.clientY - b.top) / b.height * h]; },
+  return { cv, get w() { return w; }, get h() { return h; }, get box() { return B; },
+    at: e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * B.w + B.x0, (e.clientY - b.top) / b.height * B.h + B.y0]; },
     burst: (x, y, c, n = 14, v = 130, g = 260) => { for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = v * (.3 + Math.random()); sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - v * .3, g, c, r: 2 + Math.random() * 3, t: 0, life: .4 + Math.random() * .4 }); } },
     note: (text, x, y, c = C.text, size = 26) => notes.push({ text, x: clamp(x, 60, w - 60), y, c, size, t: 0 }),
     stop: () => { live = false; } };

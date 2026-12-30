@@ -15,7 +15,8 @@ export function apply(s, m, rec) {
   }
   return { pits: p, turn: i === store ? s.turn : 1 - s.turn };
 }
-export const result = ({ pits: p }) => (sum(p, 0) + sum(p, 1) ? null : { winner: p[6] === p[13] ? -1 : p[6] > p[13] ? 0 : 1, why: 'stones' });
+// Mehr als die Hälfte der 48 Steine kann niemand mehr einholen.
+export const result = ({ pits: p }) => (p[6] <= 24 && p[13] <= 24 && sum(p, 0) + sum(p, 1) ? null : { winner: p[6] === p[13] ? -1 : p[6] > p[13] ? 0 : 1, why: 'stones' });
 export const tally = (s, side) => `${s.pits[side * 7 + 6]} ${s.pits[side * 7 + 6] === 1 ? 'Stein' : 'Steine'}`;
 const brain = { moves: s => [5, 4, 3, 2, 1, 0].map(i => i + s.turn * 7).filter(i => s.pits[i]), apply, result, value: (s, me) => s.pits[me * 7 + 6] - s.pits[13 - me * 7] };
 export const bot = (s, level, r) => (r() < [.5, .1, 0][level] ? pick(brain.moves(s), r) : bestMove(brain, s, [1, 3, 8][level], r));

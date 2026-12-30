@@ -8,4 +8,5 @@
 - Update: VERSION in `sw.js` UND `js/app.js` erhöhen, pushen. Handys aktualisieren nur über Einstellungen → Nach Updates suchen.
 - Online: öffentliche MQTT-Vermittler (EMQX und HiveMQ, parallel), AES-GCM mit Schlüssel aus dem Code. Keine Verfügbarkeitsgarantie; Tausch nur in `js/net.js` und der CSP in `index.html`.
 - Profil und Bilanz: `js/profile.js`. Name, Foto (auf max. 192 px verkleinert) und Ergebnisse liegen nur im localStorage. Das Foto geht bei Online-Partien einmal verschlüsselt an den Gegner (Themen `fh`/`fg`).
-- Handygrößen: `fit()` in `js/app.js` verkleinert das Spielfeld, bis nichts mehr scrollt. Prüfen im Browser mit `await T.check()`.
+- Spielbildschirm: `.play` in `css/app.css` füllt den ganzen Bildschirm, im Querformat stehen die Spieler links. Zeichenflächen (`stage()` in `js/views/kit.js`) wachsen mit `tall`/`wide` mit. Prüfen im Browser mit `await T.check()`.
+- `sudden` in den Regeln: Wer zuerst scheitert, verliert sofort (Gravity Run).

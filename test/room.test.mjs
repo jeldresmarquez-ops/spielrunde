@@ -107,3 +107,25 @@ test('Bilanz zählt jede Runde einmal', () => {
   record(db, { id: 'x:2', game: 'ttt', end: 'l', foe: 'Bot' }); record(db, { id: 'y:1', game: 'four', end: 'd', foe: 'Bot' });
   assert.deepEqual(sum(db.tally), { w: 1, l: 1, d: 1 }); assert.deepEqual(db.tally.ttt, { w: 1, l: 1, d: 0 });
 });
+test('Gravity Run: Wer zuerst scheitert, verliert sofort', async () => {
+  const { a, b } = await pair('gravity');
+  a.ready4run(); b.ready4run(); await wait();
+  a.report(5); b.report(9); await wait();
+  assert.equal(a.view().result, null);
+  a.report(12, true); await wait();
+  for (const r of [a, b]) assert.deepEqual(r.view().result, { winner: 1, why: 'crash' });
+  assert.ok(b.mine.run.done && !b.mine.run.out);
+  await a.close(); await b.close();
+});
+test('Gravity Run: Beide gleichzeitig gescheitert, dann zählt die Strecke', async () => {
+  const { a, b } = await pair('gravity');
+  a.ready4run(); b.ready4run(); await wait();
+  a.report(30, true); b.report(20, true); await wait();
+  for (const r of [a, b]) assert.deepEqual(r.view().result, { winner: 0, why: 'race' });
+  await a.close(); await b.close();
+});
+test('Gravity Run gegen den Bot endet sofort', async () => {
+  const r = BotRoom.start('gravity', 'Ich', 0, {}); r.ready4run(); r.beginRun(); r.report(3, true);
+  assert.deepEqual(r.view().result, { winner: 1, why: 'crash' });
+  await r.close();
+});

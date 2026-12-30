@@ -8,8 +8,8 @@ export function four(el, { side, play }) {
   const show = s => { const win = winLine(s) || []; s.cells.forEach((w, i) => { hole(i).innerHTML = w < 0 ? '' : `<i class="disc ${w ? 'yellow' : 'red'}${win.includes(i) ? ' win' : ''}${i === s.last ? ' last' : ''}" style="--i:${win.indexOf(i)}"></i>`; }); };
   return { show, turn: (s, on) => { board.classList.toggle('active', on); cols.forEach((b, c) => { const full = s.cells[c + 35] >= 0; b.disabled = !on || full; b.setAttribute('aria-label', `Spalte ${c + 1}${full ? ', voll' : ''}`); }); },
     async move(p, m, n) {
-      show(n); const d = hole(n.last).firstChild, rows = ROWS - Math.floor(n.last / COLS); d.classList.remove('win');
-      await tween(260 + rows * 75, k => { d.style.transform = `translateY(${-(1 - k) * rows * 122}%)`; }, ease.bounce);
+      show(n); const d = hole(n.last).firstChild, rows = ROWS - Math.floor(n.last / COLS), step = board.clientHeight / ROWS; d.classList.remove('win');
+      await tween(260 + rows * 75, k => { d.style.transform = `translateY(${-(1 - k) * rows * step}px)`; }, ease.bounce);
       nextTo(board, 'thud'); show(n); await wait(winLine(n) ? 900 : 120);
     } };
 }
