@@ -162,3 +162,16 @@ test('Gravity Run: Strecke ist immer zu schaffen', async () => {
   const { gravity } = await import('../js/rules/races.js');
   for (let s = 0; s < 200; s++) gravity.course(s).forEach((o, i, all) => { const n = all[i + 1]; assert.ok(o.w > 0 && (o.hole || o.h > .1)); if (n) assert.ok((n.at - o.at - o.w) / gravity.speed(n.at) > .5); });
 });
+test('Freundes-Code: scannen, auch wenn der andere erst später da ist', async () => {
+  const { newSecret, readCard, writeCard } = await import('../js/friends.js'), hub = new Fake(); hub.log = [];
+  const met = [], a = await person(hub, 'a', 'Jürgen & Co. 1', { onMeet: f => met.push(f.name) }), b = await person(hub, 'b', 'Ben'); a.db.inbox = newSecret(); b.db.inbox = newSecret();
+  const card = readCard('https://x.de/' + a.card); assert.deepEqual(card, { id: a.me, secret: a.db.inbox, name: 'Jürgen & Co. 1' });
+  for (const bad of ['', '#f=abc', a.card.slice(0, 80), writeCard(a.me, 'kurz', 'A'), a.card.replace(/[^.]+$/, '%E0%A4%A')]) assert.equal(readCard(bad), null);
+  b.start(); assert.ok(b.add(card)); assert.ok(!b.add(card)); assert.ok(!a.add(card)); await wait(120);
+  assert.equal(a.db.friends.length, 0); assert.ok(b.db.friends[0].knock && !b.online(a.me)); // a war noch nicht da
+  a.start(); await wait(); b.all('on'); await wait(200);
+  assert.deepEqual(met, ['Ben']); assert.ok(a.online(b.me) && b.online(a.me)); assert.ok(!b.db.friends[0].knock);
+  assert.ok(!hub.log.some(([, m]) => new TextDecoder().decode(m).includes('Ben')));
+  a.remove(b.me); await wait(); b.all('on'); await wait(100); assert.equal(a.list.length, 0); // entfernt bleibt entfernt
+  clearInterval(a.beat); clearInterval(b.beat);
+});

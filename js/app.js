@@ -3,10 +3,11 @@ import { BotRoom, LEVELS, Room, cleanCode, CODE_LENGTH } from './room.js';
 import { GAMES, VIEWS } from './games.js';
 import { RULES } from './rules/index.js';
 import { nextTo, wait } from './views/kit.js';
-import { Friends, newKeys } from './friends.js';
+import { Friends, newKeys, newSecret, readCard } from './friends.js';
+import { decode, svg } from './qr.js';
 import { avatar, esc, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v2.3.1'; // muss zu sw.js passen
+const VERSION = 'sr-v2.4.0'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -15,9 +16,10 @@ const ICON = {
   trophy: line('M8 4h8v6a4 4 0 0 1-8 0zM8 5.500H4.500C4.500 9 6 11 8.500 11M16 5.500h3.500C19.500 9 18 11 15.500 11M12 14v4M8 20h8'),
   flag: line('M6 21V4M6 5c4-2 7 2 12 0v9c-5 2-8-2-12 0'), half: line('M7 7l5 5-5 5M17 7l-5 5 5 5'), plus: line('M12 4v11M7.500 10.500 12 15l4.500-4.500M5 20h14'),
   next: line('M9 5l7 7-7 7'), share: line('M12 15V4M8 7.500 12 4l4 3.500M6 12v7h12v-7'),
+  scan: line('M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8'),
 };
 
-let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [], keys: null, friends: [] };
+let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [], keys: null, friends: [], inbox: '', wanted: null, seen: [] };
 try { const old = JSON.parse(localStorage.getItem(KEY)) || {}; for (const k in db) if (old[k] !== undefined && old[k] !== null) db[k] = old[k]; } catch { /* erster Start */ }
 const app = $('#app');
 let open = null, screen = 'home', table = null, drawn = '';
@@ -47,7 +49,7 @@ function sheet(html) {
   document.body.append(d);
   d.onclose = () => d.remove();
   d.onclick = e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); };
-  d.showModal();
+  d.showModal(); d.scrollTop = 0; // sonst rutscht der Fokus lange Blätter nach unten
   return d;
 }
 function confirmSheet(title, text, yes, action) {
@@ -65,7 +67,7 @@ function home() {
     <button class="btn join" data-join>Code eingeben</button>
     <section class="games">${GAMES.map((g, i) => `<button class="game" data-game="${g.id}" style="--i:${i};--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.name}</b></button>`).join('')}</section></div>`;
   $('h1').setAttribute('aria-label', 'Spielrunde');
-  startFriends(); paintFriends();
+  startFriends(); paintFriends(); askWanted();
   app.querySelectorAll('[data-game]').forEach(b => { b.onclick = () => gameSheet(GAMES.find(g => g.id === b.dataset.game)); });
   $('[data-join]').onclick = joinSheet;
   $('[data-stats]').onclick = stats;
@@ -89,14 +91,15 @@ let prompt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; if (screen === 'install') install(); });
 addEventListener('appinstalled', () => { prompt = null; if (screen === 'install') install(true); else toast('Spielrunde ist installiert'); });
 async function installNow() { const p = prompt; prompt = null; if (!p) return; await p.prompt(); if ((await p.userChoice).outcome !== 'accepted' && screen === 'install') install(); }
-const STEPS = apple ? [['share', 'Tippe auf das Teilen-Zeichen. Es kann auch hinter den drei Punkten stecken.'], ['plus', 'Tippe auf „Zum Home-Bildschirm“.'], ['next', 'Tippe auf „Hinzufügen“ und öffne Spielrunde dort.']]
+const ua = navigator.userAgent, inApp = apple && !/Safari\//.test(ua);
+const STEPS = apple ? [['share', inApp ? 'Öffne diese Seite zuerst in Safari. Tippe dort auf das Teilen-Zeichen.' : /CriOS/.test(ua) ? 'Tippe ganz oben neben der Adresse auf das Teilen-Zeichen.' : 'Tippe auf das Teilen-Zeichen. Siehst du es nicht, tippe zuerst auf die drei Punkte.'], ['plus', 'Wische nach unten und tippe auf „Zum Home-Bildschirm“.'], ['next', 'Tippe auf „Hinzufügen“ und öffne Spielrunde dort.']]
   : [['gear', 'Tippe oben rechts auf die drei Punkte.'], ['plus', 'Tippe auf „App installieren“ oder „Zum Startbildschirm“.'], ['next', 'Öffne Spielrunde von deinem Startbildschirm.']];
 const steps = () => `<ol class="steps">${STEPS.map(([i, t]) => `<li><span>${ICON[i]}</span>${t}</li>`).join('')}</ol>`;
 function install(done = false) {
   screen = 'install';
-  app.innerHTML = `<div class="screen welcome install"><img src="icons/icon-192.png" alt=""><h2>${done ? 'Spielrunde ist installiert' : 'Spielrunde installieren'}</h2>
+  app.innerHTML = `<div class="screen welcome install"><img src="icons/icon-192.png" alt="">${db.wanted ? `<p class="from"><b>${esc(db.wanted.name)}</b> möchte mit dir spielen</p>` : ''}<h2>${done ? 'Spielrunde ist installiert' : 'Spielrunde installieren'}</h2>
     <p>${done ? 'Öffne die App jetzt von deinem Startbildschirm.' : 'Dann hast du die App auf deinem Startbildschirm und kannst auch ohne Internet spielen.'}</p>
-    ${done ? '' : prompt ? '<button class="btn" data-install>Jetzt installieren</button>' : steps()}<button class="link" data-web>Ohne Installieren weiter</button></div>`;
+    ${done ? '' : prompt ? '<button class="btn" data-install>Jetzt installieren</button>' : steps()}${db.wanted ? `<p class="hint">Hast du Spielrunde schon? Dann öffne die App, tippe auf „Freund scannen“ und scanne den Code dort.</p>` : ''}<button class="link" data-web>Ohne Installieren weiter</button></div>`;
   $('[data-web]').onclick = () => { db.web = true; save(); home(); };
   if ($('[data-install]')) $('[data-install]').onclick = installNow;
 }
@@ -194,22 +197,89 @@ let friends = null, asked = null, banner = null, refused = '', joining = '';
 let wasBusy = false;
 function tellBusy() { const b = !!running(); if (b !== wasBusy) { wasBusy = b; friends?.all('on'); } }
 const awake = () => document.visibilityState === 'visible';
-async function startFriends() {
-  if (friends || !crypto.subtle) return;
-  friends = new Friends(db, { save, awake, onChange: paintFriends, onInvite, onAnswer, busy: () => !!running() });
-  if (!db.keys) { try { db.keys = await newKeys(); } catch { friends = null; return; } save(); }
+let started = null;
+const startFriends = () => started ||= (async () => {
+  if (!crypto.subtle) return;
+  if (!db.keys) { try { db.keys = await newKeys(); } catch { return; } }
+  db.inbox ||= newSecret(); save();
+  friends = new Friends(db, { save, awake, onChange: paintFriends, onInvite, onAnswer, onMeet: f => toast(`${f.name} ist jetzt in deiner Freundesliste`), busy: () => !!running() });
   friends.start(); paintFriends();
+})();
+// ---------- Freundes-Code (QR) ----------
+const site = () => location.origin + location.pathname;
+const appLink = () => site() + '?neu', friendLink = () => (friends?.card ? site() + friends.card : '');
+// Link aus einem gescannten Code merken, bis man angemeldet ist.
+function readLink() {
+  const card = readCard(location.hash); if (!card) return;
+  // Auf dem iPhone bleibt der Code im Link. So kennt ihn die App auch nach dem Installieren.
+  const keep = apple && !installed() && !db.joined;
+  if (keep) $('link[rel=manifest]')?.remove(); else history.replaceState(history.state, '', location.pathname + location.search);
+  if (apple && installed() && db.seen.includes(card.id)) return;
+  db.wanted = card; save();
 }
+async function askWanted() {
+  const w = db.wanted; if (!w) return;
+  await startFriends(); if (!friends || db.wanted !== w) return;
+  db.wanted = null; db.seen = [w.id, ...db.seen.filter(x => x !== w.id)].slice(0, 40); save();
+  if (w.id === friends.id || friends.list.some(f => f.id === w.id)) return addFriend(w);
+  const d = sheet(`<div class="fcard">${avatar(w.name, '')}<h2>${esc(w.name)} als Freund hinzufügen?</h2><p>Dann seht ihr, wenn der andere online ist, und könnt euch einladen.</p></div><button class="btn" data-add>Hinzufügen</button><button class="btn quiet" data-close>Nicht jetzt</button>`);
+  $('[data-add]', d).onclick = () => { d.close(); addFriend(w); };
+}
+function addFriend(card) {
+  if (!friends) return toast('Freunde gehen in diesem Browser nicht');
+  if (card.id === friends.id) return toast('Das ist dein eigener Code');
+  toast(friends.add(card) ? `${card.name} ist jetzt in deiner Freundesliste` : `${card.name} ist schon in deiner Freundesliste`);
+}
+async function qrSheet(kind) {
+  await startFriends();
+  const mine = kind === 'friend', link = mine ? friendLink() : appLink(); if (!link) return toast('Freunde gehen in diesem Browser nicht');
+  const d = sheet(`<div class="bigqr"><h2>${mine ? 'Mein Freundes-Code' : 'App installieren'}</h2><p>${mine ? 'Wer das scannt, hat dich als Freund.' : 'Wer das scannt, kann Spielrunde installieren.'}</p>${svg(link, mine ? 'QR-Code: Freund werden' : 'QR-Code: App installieren')}${mine ? `<p class="hint">Am besten in der App scannen: auf der Startseite „Freund scannen“. Zeig den Code nur Leuten, die du kennst.</p>` : '<p class="hint">Mit der Kamera vom Handy scannen. Geht auf iPhone und Android.</p>'}</div>
+    <button class="btn" data-send>${ICON.share}Link verschicken</button><button class="btn quiet" data-close>Schließen</button>`);
+  $('[data-send]', d).onclick = () => send(mine ? `Werde mein Freund auf Spielrunde! ${db.name}` : 'Installiere dir Spielrunde und spiel mit mir!', link);
+}
+// Kamera in der App. Nötig, weil die iPhone-Kamera Links immer im Browser öffnet und nicht in der App.
+async function scanSheet() {
+  const d = sheet(`<h2>Freund scannen</h2><p>Dein Freund tippt auf sein Bild. Halte die Kamera auf seinen Freundes-Code.</p><div class="cam"><video playsinline muted autoplay></video></div><p class="err" role="alert"></p>
+    <label class="btn quiet photo">Bild aus der Galerie<input type="file" accept="image/*"></label><button class="btn quiet" data-close>Abbrechen</button>`);
+  const video = $('video', d), err = $('.err', d), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+  const look = (src, w, h, sx = 0, sy = 0, sw = w, sh = h) => { c.width = w; c.height = h; x.drawImage(src, sx, sy, sw, sh, 0, 0, w, h); return decode(x.getImageData(0, 0, w, h)); };
+  const found = text => { const card = readCard(text); if (card) { d.close(); addFriend(card); return true; } err.textContent = text.startsWith(site()) ? 'Das ist der Code zum Installieren. Scanne den Freundes-Code.' : 'Das ist kein Freundes-Code.'; return false; };
+  await startFriends();
+  $('[type=file]', d).onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    err.textContent = '';
+    const url = URL.createObjectURL(f), img = new Image();
+    try {
+      await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+      let text = null;
+      for (const max of [1000, 600, 1600]) { const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); text = look(img, Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k), 0, 0, img.naturalWidth, img.naturalHeight); if (text) break; }
+      if (text) found(text); else err.textContent = 'Auf dem Bild ist kein QR-Code zu erkennen.';
+    } catch { err.textContent = 'Dieses Bild geht leider nicht.'; } finally { URL.revokeObjectURL(url); }
+  };
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); } catch { $('.cam', d).remove(); err.textContent = 'Die Kamera ist nicht erlaubt oder nicht da. Du kannst ein Bild vom Code auswählen.'; return; }
+  try {
+    if (!d.open) return;
+    video.srcObject = stream; await video.play().catch(() => {});
+    while (d.open && d.isConnected) {
+      const w = video.videoWidth, h = video.videoHeight, s = Math.min(w, h), n = Math.min(640, s);
+      if (s) { const text = look(video, n, n, (w - s) / 2, (h - s) / 2, s, s); if (text && found(text)) return; }
+      await wait(120);
+    }
+  } finally { stream.getTracks().forEach(t => t.stop()); }
+}
+
 // Nach dem ersten gemeinsamen Online-Spiel steht der andere automatisch in der Liste.
 function befriend(r) { if (!r.bot && r.theirs && r.friendId && friends?.meet(r.friendId, r.theirs.name, r.face)) toast(`${r.theirs.name} ist jetzt in deiner Freundesliste`); }
-const lampText = f => (f.online ? (f.busy ? 'Spielt gerade' : 'Online') : 'Offline');
+const lampText = f => (f.online ? (f.busy ? 'Spielt gerade' : 'Online') : f.knock ? 'Wartet auf Bestätigung' : 'Offline');
 let allFriends = false;
 function paintFriends() {
   const el = $('#friends'); if (!el) return;
   const list = friends?.list || [], lobby = screen === 'room', max = allFriends ? 99 : 4;
-  put(el, !list.length ? (lobby ? '' : '<h2>Freunde</h2><p class="hint">Spiel einmal online mit jemandem. Danach steht er hier, und du lädst ihn mit einem Knopf ein.</p>')
-    : `<h2>Freunde</h2><ul class="friends">${list.slice(0, max).map(f => { const out = asked?.id === f.id; return `<li class="${f.online ? 'on' : 'off'}" data-f="${f.id}"><button class="fwho" data-look>${avatar(f.name, f.photo)}<span><b>${esc(f.name)}</b><small><i class="lamp"></i>${lampText(f)}</small></span></button><button class="btn mini" data-ask ${f.online && !out ? '' : 'disabled'}>${out ? 'Eingeladen' : 'Einladen'}</button></li>`; }).join('')}</ul>${list.length > max ? `<button class="link" data-more>Alle ${list.length} Freunde anzeigen</button>` : ''}`);
+  put(el, !list.length ? (lobby ? '' : '<h2>Freunde</h2><p class="hint">Scanne den Freundes-Code von jemandem oder spiel einmal online mit ihm. Danach steht er hier, und du lädst ihn mit einem Knopf ein.</p>')
+    : `<h2>Freunde</h2><ul class="friends">${list.slice(0, max).map(f => { const out = asked?.id === f.id; return `<li class="${f.online ? 'on' : 'off'}" data-f="${f.id}"><button class="fwho" data-look>${avatar(f.name, f.photo)}<span><b>${esc(f.name)}</b><small><i class="lamp"></i>${lampText(f)}</small></span></button><button class="btn mini" data-ask ${f.online && !out ? '' : 'disabled'}>${out ? 'Eingeladen' : 'Einladen'}</button></li>`; }).join('')}</ul>${list.length > max ? `<button class="link" data-more>Alle ${list.length} Freunde anzeigen</button>` : ''}`) && !lobby && el.insertAdjacentHTML('beforeend', `<button class="btn quiet scan" data-scan>${ICON.scan}Freund scannen</button>`);
   el.onclick = e => {
+    if (e.target.closest('[data-scan]')) return scanSheet();
     if (e.target.closest('[data-more]')) { allFriends = true; return paintFriends(); }
     const f = friends?.list.find(x => x.id === e.target.closest('[data-f]')?.dataset.f); if (!f) return;
     if (e.target.closest('[data-look]')) return friendSheet(f);
@@ -305,6 +375,7 @@ const askLeave = () => (running() ? confirmSheet('Spiel verlassen?', 'Die Partie
 let quiet = false;
 addEventListener('popstate', () => {
   if (quiet) { quiet = false; return; }
+  if (location.hash.startsWith('#f=')) return; // Freundes-Link, siehe hashchange
   $('dialog')?.close();
   if (screen === 'stats') return home();
   if (!open) return;
@@ -460,21 +531,28 @@ function paintRoom() {
 
 async function share(r) {
   const text = `Spiel mit mir ${GAMES.find(g => g.id === r.game).name} auf Spielrunde! Mein Code: ${r.code}`;
-  const url = location.origin + location.pathname;
+  return send(text, site());
+}
+async function send(text, url) {
   try {
     if (navigator.share) await navigator.share({ text, url });
     else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Kopiert'); }
-  } catch (e) { if (e.name !== 'AbortError') toast('Das hat nicht geklappt. Schreib den Code einfach ab.'); }
+  } catch (e) { if (e.name !== 'AbortError') toast('Das hat nicht geklappt. Versuch es noch einmal.'); }
 }
 
 // ---------- Einstellungen ----------
 function settings() {
   const d = sheet(`<h2>Profil und Einstellungen</h2>
     <button class="row" data-name>${avatar(db.name, db.photo)}<span>${esc(db.name)}<small>Name und Foto ändern</small></span>${ICON.next}</button>
+    <div class="qrs"><button data-qr="friend"><span data-mine></span><b>Freund werden</b><small>Scannen und dich als Freund haben</small></button><button data-qr="app">${svg(appLink(), 'QR-Code: App installieren')}<b>App installieren</b><small>Scannen und Spielrunde laden</small></button></div>
+    <button class="row" data-scan2><span>Freund scannen<small>Mit der Kamera</small></span>${ICON.next}</button>
     <button class="row" data-update><span>Nach Updates suchen<small>Version ${VERSION.slice(4)}</small></span>${ICON.next}</button>
     ${installed() ? '' : `<button class="row" data-inst><span>App installieren<small>Auch ohne Internet spielen</small></span>${ICON.next}</button>`}${document.fullscreenEnabled && !matchMedia('(display-mode:fullscreen)').matches ? `<button class="row" data-full><span>${document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild'}<small>Nutzt den ganzen Bildschirm</small></span>${ICON.next}</button>` : ''}
     <p class="hint">Gegen den Bot spielst du auch ohne Internet. Bei Online-Spielen gehen Züge, Name und Foto verschlüsselt über einen öffentlichen Vermittlungsdienst. Wer den Code kennt, kann sie sehen. Gib ihn nur deinem Mitspieler. Freunde sehen, ob du die App gerade offen hast. Deine Bilanz bleibt auf diesem Handy.</p>
     <button class="btn quiet" data-close>Schließen</button>`);
+  startFriends().then(() => { const l = friendLink(); if (l) $('[data-mine]', d).innerHTML = svg(l, 'QR-Code: Freund werden'); else $('[data-qr=friend]', d).remove(); });
+  d.querySelectorAll('[data-qr]').forEach(b => { b.onclick = () => qrSheet(b.dataset.qr); });
+  $('[data-scan2]', d).onclick = scanSheet;
   $('[data-name]', d).onclick = profileSheet;
   $('[data-update]', d).onclick = update;
   if ($('[data-inst]', d)) $('[data-inst]', d).onclick = () => { d.close(); installSheet(); };
@@ -498,7 +576,8 @@ net.listeners.add(() => { if (open) paintRoom(); if (net.online && awake()) frie
 setInterval(() => { if (open) paintRoom(); }, 5000);
 document.body.insertAdjacentHTML('afterbegin', `<div class="sky" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>`);
 const kept = db.room;
-history.replaceState(null, '');
+history.replaceState(null, ''); readLink();
+addEventListener('hashchange', () => { readLink(); if (db.wanted && !running()) { if (screen === 'home') askWanted(); else if (!db.joined) home(); } });
 home();
 if (kept && db.joined) { try { show(new Room(kept, opts())); } catch { home(); } }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('sw'))) navigator.serviceWorker.register('sw.js').catch(() => {});
