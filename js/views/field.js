@@ -1,5 +1,5 @@
 // Carrom, Minigolf, Golf, Tiere stapeln
-import { arrow, C, clamp, dot, ease, label, lerp, play as film, poly, rect, SIDE, slingshot, stage, touch, tween, wait } from './kit.js';
+import { arrow, C, clamp, dot, ease, label, lerp, play as film, poly, rect, SIDE, slingshot, stage, touch, tween, wait, scene } from './kit.js';
 import { COIN, free, HOLES, LINE, STRIKER } from '../rules/carrom.js';
 import { BALL, CUP } from '../rules/minigolf.js';
 import { ground, LENGTH, STEP } from '../rules/golf.js';
@@ -10,7 +10,7 @@ export function carrom(el, { side, play }) {
   const F = (a, b) => (side ? [1000 - a, 1000 - b] : [a, b]);
   const coin = (ctx, a, b, c, z = 1) => { const [u, v] = F(a, b), col = c === 2 ? '#d23b4b' : c ? '#f7ecd4' : '#332a26', r = COIN * z; dot(ctx, u + 2, v + 5, r, '#0004'); dot(ctx, u, v, r, col, c === 1 ? '#c9b48c' : c === 2 ? '#8f1f30' : '#15100e', 3); dot(ctx, u, v, r * .55, null, c === 1 ? '#c9b48c' : '#fff4', 3); };
   const st = stage(el, 1080, 1190, (ctx, t, dt, B) => {
-    ctx.fillStyle = '#4a2f1a'; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.translate(40, 40); rect(ctx, -40, -40, 1080, 1080, 50, '#6d3f20'); rect(ctx, 0, 0, 1000, 1000, 12, '#ecca90');
+    scene(ctx, B, '#5a3114'); ctx.translate(40, 40); rect(ctx, -40, -40, 1080, 1080, 50, '#1f140e', C.accent, 8); rect(ctx, 0, 0, 1000, 1000, 12, '#a47746');
     for (const y of LINE) { rect(ctx, 190, y - 26, 620, 52, 26, null, '#a86a34', 4); for (const a of [190, 810]) dot(ctx, a, y, 26, '#c9523b', '#a86a34', 4); for (const q of [[y - 26, 190, 52, 620]]) { rect(ctx, q[0], q[1], q[2], q[3], 26, null, '#a86a34', 4); } }
     dot(ctx, 500, 500, 130, null, '#a86a34', 5); dot(ctx, 500, 500, 28, null, '#c9523b', 5);
     for (const [a, b] of HOLES) dot(ctx, a, b, 46, '#1b1210', '#4d2c15', 8);
@@ -39,9 +39,9 @@ export function carrom(el, { side, play }) {
 export function minigolf(el, { side, play }) {
   let s = null, on = false, fly = null, fade = 0;
   const st = stage(el, 600, 900, (ctx, t, dt, B) => {
-    ctx.fillStyle = '#26573a'; ctx.fillRect(B.x0, B.y0, B.w, B.h); for (let i = 0; i < 40; i++) dot(ctx, B.x0 + (i * 137.500) % B.w, B.y0 + (i * 211.300) % B.h, 10 + i % 4 * 6, '#2e6745');
+    scene(ctx, B, '#14452c');
     if (!s) return; const c = s.courses[s.hole], trace = p => { ctx.beginPath(); p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
-    ctx.save(); trace(c.out); ctx.lineWidth = 34; ctx.strokeStyle = '#7a4a26'; ctx.stroke(); ctx.lineWidth = 24; ctx.strokeStyle = '#b67a47'; ctx.stroke(); ctx.fillStyle = '#4fa86a'; ctx.fill(); ctx.clip();
+    ctx.save(); trace(c.out); ctx.lineWidth = 34; ctx.strokeStyle = '#161a24'; ctx.stroke(); ctx.lineWidth = 9; ctx.strokeStyle = C.accent; ctx.stroke(); ctx.fillStyle = '#1f6b43'; ctx.fill(); ctx.clip();
     ctx.fillStyle = '#ffffff10'; for (let y = 0; y < 900; y += 80) ctx.fillRect(0, y, 600, 40);
     const zone = (r, a) => rect(ctx, r[0], r[1], r[2] - r[0], r[3] - r[1], 18, a);
     if (c.sand) zone(c.sand, '#ead08f'); if (c.water) { zone(c.water, '#3f95d6'); ctx.strokeStyle = '#ffffff66'; ctx.lineWidth = 4; for (let i = 0; i < 4; i++) { const y = c.water[1] + 28 + i * 38, x = c.water[0] + 30 + (Math.sin(t + i) + 1) * 40; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 18, y - 10, x + 36, y); ctx.stroke(); } }
@@ -70,17 +70,17 @@ export function golf(el, { side, play }) {
   const lift = () => (st.h - 560) * .62 / Z;
   const st = stage(el, 600, 560, (ctx, t, dt, B) => {
     if (!s) return; const W = st.w, H = st.h, VW = W / Z; const c = s.courses[s.hole], me = fly || s.balls[on ? side : s.turn], tx = clamp(me.x - VW * (c.hole[0] > me.x ? .31 : .69), 0, LENGTH - VW), ty = Math.min(0, me.y - 160), q = 1 - Math.exp(-dt * (fly ? 9 : 4)); cam = [lerp(cam[0], tx, q), lerp(cam[1], ty, q)];
-    ctx.save(); ctx.fillStyle = '#7cc3e8'; ctx.fillRect(B.x0, B.y0, B.w, B.h);
-    for (let i = 0; i < 9; i++) { const x = ((i * 330 + t * c.wind * 6 - cam[0] * .4) % 2400 + 2400) % 2400 - 200, y = 70 + (i * 53) % 130 - cam[1] * .3; ctx.fillStyle = '#ffffffc0'; for (const [a, b, r] of [[0, 0, 22], [24, -8, 27], [52, 0, 20]]) { dot(ctx, x + a, y + b, r, '#ffffffc0'); } }
+    ctx.save(); scene(ctx, B, '#16305c'); for (let i = 0; i < 46; i++) dot(ctx, B.x0 + ((i * 149 - cam[0] * .06) % B.w + B.w) % B.w, B.y0 + (i * 61.7) % (B.h * .62), .8 + i % 3 * .6, i % 4 ? '#ffffff8c' : '#ffffffe0');
+    for (let i = 0; i < 9; i++) { const x = ((i * 330 + t * c.wind * 6 - cam[0] * .4) % 2400 + 2400) % 2400 - 200, y = 70 + (i * 53) % 130 - cam[1] * .3; for (const [a, b, r] of [[0, 0, 22], [24, -8, 27], [52, 0, 20]]) { dot(ctx, x + a, y + b, r, '#22314f'); } }
     ctx.save(); ctx.scale(Z, Z); ctx.translate(-cam[0], lift() - cam[1]);
-    ctx.beginPath(); ctx.moveTo(-900, 4000); ctx.lineTo(-900, c.h[0]); c.h.forEach((y, i) => ctx.lineTo(i * STEP, y)); ctx.lineTo(LENGTH + 900, c.h.at(-1)); ctx.lineTo(LENGTH + 900, 4000); ctx.closePath(); ctx.fillStyle = '#4fa86a'; ctx.fill(); ctx.strokeStyle = '#83cf86'; ctx.lineWidth = 9; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-900, 4000); ctx.lineTo(-900, c.h[0]); c.h.forEach((y, i) => ctx.lineTo(i * STEP, y)); ctx.lineTo(LENGTH + 900, c.h.at(-1)); ctx.lineTo(LENGTH + 900, 4000); ctx.closePath(); ctx.fillStyle = '#12382a'; ctx.fill(); ctx.strokeStyle = C.accent; ctx.lineWidth = 6; ctx.stroke();
     const [a, b] = c.pond, py = c.h[Math.round((a - 15) / STEP)]; rect(ctx, a, py - 4, b - a, 34, 14, '#3f95d6'); ctx.strokeStyle = '#fff8'; ctx.lineWidth = 3; ctx.beginPath(); for (let i = 0; i < 3; i++) { const x = a + 18 + i * 34 + Math.sin(t * 2 + i) * 6; ctx.moveTo(x, py + 6); ctx.lineTo(x + 18, py + 6); } ctx.stroke();
     const [hx, hy] = c.hole; rect(ctx, hx - 13, hy - 4, 26, 26, 5, '#143a24'); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, hy - 110); ctx.stroke(); const w = Math.sin(t * 4) * 5, d = c.wind < 0 ? -1 : 1; poly(ctx, [[hx, hy - 110], [hx + d * 52, hy - 94 + w], [hx, hy - 76]], C.red);
     [1 - side, side].forEach(i => { const k = fly?.i === i ? fly : s.balls[i]; if (k.done && fly?.i !== i) return; const gy = ground(c, k.x); ctx.beginPath(); ctx.ellipse(k.x, gy, 11, 4, 0, 0, 7); ctx.fillStyle = '#0003'; ctx.fill(); dot(ctx, k.x, k.y - 9 * (k.z ?? 1), 10 * (k.z ?? 1), SIDE[i], '#fff', 3); });
     if (on && sling.v) { const k = s.balls[side], [u, v] = sling.v; arrow(ctx, k.x, k.y - 9, u * 2.2, v * 2.2, Math.hypot(u, v) / 100); }
     ctx.restore();
     // Übersichtskarte
-    const mx = x => 20 + x / LENGTH * (W - 40); rect(ctx, 10, 10, W - 20, 50, 14, '#0e2629cc'); ctx.beginPath(); c.h.forEach((y, i) => ctx.lineTo(mx(i * STEP), 26 + (y - 400) * .11)); ctx.strokeStyle = '#83cf86'; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = '#49a9e6'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(mx(a), 26 + (py - 400) * .11); ctx.lineTo(mx(b), 26 + (py - 400) * .11); ctx.stroke(); poly(ctx, [[mx(hx), 16], [mx(hx) + 14, 22], [mx(hx), 28]], C.red); s.balls.forEach((k, i) => { const z = fly?.i === i ? fly : k; if (!k.done) dot(ctx, mx(z.x), 24 + (ground(c, z.x) - 400) * .11, 6, SIDE[i], '#fff', 2); });
+    const mx = x => 20 + x / LENGTH * (W - 40); rect(ctx, 10, 10, W - 20, 50, 14, '#0c0c14cc'); ctx.beginPath(); c.h.forEach((y, i) => ctx.lineTo(mx(i * STEP), 26 + (y - 400) * .11)); ctx.strokeStyle = '#83cf86'; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = '#49a9e6'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(mx(a), 26 + (py - 400) * .11); ctx.lineTo(mx(b), 26 + (py - 400) * .11); ctx.stroke(); poly(ctx, [[mx(hx), 16], [mx(hx) + 14, 22], [mx(hx), 28]], C.red); s.balls.forEach((k, i) => { const z = fly?.i === i ? fly : k; if (!k.done) dot(ctx, mx(z.x), 24 + (ground(c, z.x) - 400) * .11, 6, SIDE[i], '#fff', 2); });
     label(ctx, `Loch ${s.hole + 1} von 3`, 20, 82, 24, '#fff', true, 'left'); label(ctx, c.wind ? `Wind ${c.wind < 0 ? '←' : '→'} ${Math.abs(c.wind)}` : 'Kein Wind', W - 20, 82, 24, '#fff', true, 'right');
     if (on && !sling.v) { ctx.globalAlpha = .7 + .3 * Math.sin(t * 3); label(ctx, `Zurückziehen und loslassen, noch ${Math.round(Math.abs(hx - s.balls[side].x) / 8)} m`, W / 2, H - 26, 24, '#fff', true); }
     fade = Math.max(0, fade - dt * 1.6); if (fade) { ctx.globalAlpha = Math.min(1, fade); ctx.fillStyle = C.bg; ctx.fillRect(B.x0, B.y0, B.w, B.h); } ctx.restore();
@@ -112,7 +112,7 @@ export function animals(el, { side, play }) {
   el.innerHTML = '<div class="pad"></div><div class="keys"><button class="btn" data-d>Fallen lassen</button></div>';
   let s = null, on = false, x = 0, rot = 0, turnA = 0, film0 = null, top = 0, shake = 0; const [bd] = el.querySelectorAll('button');
   const st = stage(el.firstChild, 360, 420, (ctx, t, dt, B) => {
-    if (!s) return; const H = st.h; ctx.fillStyle = '#5d3350'; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.fillStyle = '#6d3f5e'; ctx.beginPath(); ctx.ellipse(180, H + 30, B.w * .8, 150, 0, 0, 7); ctx.fill(); const goal = topOf(s.bodies); top = lerp(top, goal, 1 - Math.exp(-dt * 4)); shake = Math.max(0, shake - dt * 3); const z = Math.min(1.05, (H - 60) / (250 - top));
+    if (!s) return; const H = st.h; scene(ctx, B, '#43204f'); ctx.fillStyle = '#241531'; ctx.beginPath(); ctx.ellipse(180, H + 30, B.w * .8, 150, 0, 0, 7); ctx.fill(); const goal = topOf(s.bodies); top = lerp(top, goal, 1 - Math.exp(-dt * 4)); shake = Math.max(0, shake - dt * 3); const z = Math.min(1.05, (H - 60) / (250 - top));
     for (let i = 0; i < 5; i++) dot(ctx, (i * 97 + t * 7) % 440 - 40, 60 + i * 47, 16 + i * 3, '#ffffff0c');
     ctx.save(); ctx.translate(180 + Math.sin(t * 70) * shake * 4, H - 40); ctx.scale(z, z);
     rect(ctx, -130, 0, 260, 26, 9, '#b67a47', '#7a4a26', 4); rect(ctx, -22, 24, 44, 200, 6, '#7a4a26');

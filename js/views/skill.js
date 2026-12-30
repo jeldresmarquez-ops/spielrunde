@@ -1,5 +1,5 @@
 // Geschicklichkeitsspiele auf der Zeichenfläche: Darts, Cup Pong, Hammerschlag, Tischtennis, Bowling
-import { arrow, C, clamp, dot, ease, frame, label, lerp, play as film, poly, rect, SIDE, slingshot, stage, touch, tween, wait } from './kit.js';
+import { arrow, C, clamp, dot, ease, frame, label, lerp, play as film, poly, rect, SIDE, slingshot, stage, touch, tween, wait, scene } from './kit.js';
 import { R, RING } from '../rules/darts.js';
 import { CUPS } from '../rules/cups.js';
 import { FULL, force } from '../rules/hammer.js';
@@ -20,7 +20,7 @@ export function darts(el, { play }) {
   };
   const st = stage(el, 360, 400, (ctx, t, dt, B) => {
     const H = st.h; cy = Math.max(170, H * .42);
-    ctx.fillStyle = '#4a2a22'; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.fillStyle = '#56322a'; for (let a = 0; a < B.w; a += 60) ctx.fillRect(B.x0 + a, B.y0, 56, B.h);
+    scene(ctx, B, '#4d211b'); ctx.fillStyle = '#ffffff05'; for (let a = 0; a < B.w; a += 60) ctx.fillRect(B.x0 + a, B.y0, 56, B.h);
     dot(ctx, cx, cy, 154, '#2b1713');
     shake = Math.max(0, shake - dt * 5);
     ctx.save(); ctx.translate(Math.sin(t * 90) * shake * 3, 0);
@@ -72,7 +72,7 @@ export function cups(el, { side, play }) {
     ctx.restore(); ctx.globalAlpha = 1;
   };
   const st = stage(el, 360, 470, (ctx, t, dt, B) => {
-    const H = st.h; ctx.fillStyle = '#123f31'; ctx.fillRect(B.x0, B.y0, B.w, B.h); for (let i = 0; i < 6; i++) dot(ctx, B.x0 + B.w * (i + .5) / 6, B.y0 + 10, 26, '#ffd98a14');
+    const H = st.h; scene(ctx, B, '#0f4a37'); for (let i = 0; i < 6; i++) dot(ctx, B.x0 + B.w * (i + .5) / 6, B.y0 + 10, 26, '#ffd98a14');
     const P = (x, y) => proj(x, y).slice(0, 2);
     poly(ctx, [P(-112, -8), P(112, -8), P(112, 312), P(-112, 312)].map(([x, y]) => [x, y + 12]), '#0f3a2c');
     poly(ctx, [P(-112, -8), P(112, -8), P(112, 312), P(-112, 312)], '#2f7d5b', '#e9f2ea', 4);
@@ -119,8 +119,8 @@ export function hammer(el, { side, play }) {
   let s = null, on = false, swing = [0, 0], deep = [0, 0], shake = 0, frozen = null;
   const pos = t => Math.sin(t * (2.9 + (s ? s.hits[side] * .22 : 0)));
   const X = [110, 250], off = () => (st.h - 420) * .42, st = stage(el, 360, 420, (ctx, t, dt, B) => {
-    const o = off(), H = st.h; ctx.fillStyle = '#2f3b42'; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.fillStyle = '#ffffff08'; for (let y = B.y0; y < B.y1; y += 44) ctx.fillRect(B.x0, y, B.w, 3);
-    ctx.fillStyle = '#5a3a22'; ctx.fillRect(B.x0, 296 + o, B.w, B.h); ctx.fillStyle = '#6d4829'; ctx.fillRect(B.x0, 296 + o, B.w, 12);
+    const o = off(), H = st.h; scene(ctx, B, '#26404f'); ctx.fillStyle = '#ffffff08'; for (let y = B.y0; y < B.y1; y += 44) ctx.fillRect(B.x0, y, B.w, 3);
+    ctx.fillStyle = '#17110f'; ctx.fillRect(B.x0, 296 + o, B.w, B.h); ctx.fillStyle = C.accent; ctx.fillRect(B.x0, 296 + o, B.w, 4);
     shake = Math.max(0, shake - dt * 4); ctx.save(); ctx.translate(0, o + Math.sin(t * 80) * shake * 5);
     rect(ctx, 20, 218, 320, 84, 16, '#8a5730'); rect(ctx, 20, 218, 320, 22, 11, '#b67a47');
     ctx.strokeStyle = '#6d4222'; ctx.lineWidth = 3; ctx.beginPath(); for (const [x, y, w] of [[40, 262, 90], [160, 256, 60], [240, 270, 80], [80, 284, 120], [250, 290, 40]]) { ctx.moveTo(x, y); ctx.lineTo(x + w, y); } ctx.stroke();
@@ -159,7 +159,7 @@ export function pong(el, { side, play }) {
   const high = k => (k < .64 ? Math.sin((k / .64 * .8 + .2) * Math.PI) * 46 : Math.sin((k - .64) / .5 * Math.PI) * 34);
   const bat = (ctx, x, d, c) => { const z = lerp(1, .6, d), y = Y(d); ctx.save(); ctx.translate(SX(x, d), y); ctx.scale(z, z); rect(ctx, -6, 14, 12, 34, 5, '#c98d4e'); ctx.beginPath(); ctx.ellipse(0, 0, 29, 27, 0, 0, 7); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#0003'; ctx.stroke(); ctx.restore(); };
   const st = stage(el, 360, 500, (ctx, t, dt, B) => {
-    const H = st.h; ctx.fillStyle = '#1c4f5a'; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.fillStyle = '#17434d'; ctx.fillRect(B.x0, B.y0, B.w, 70 - B.y0);
+    const H = st.h; scene(ctx, B, '#134653'); ctx.fillStyle = '#ffffff08'; ctx.fillRect(B.x0, B.y0, B.w, 70 - B.y0);
     const q = (x, d) => [180 + x * lerp(1.5, .85, d), Y(d)];
     poly(ctx, [q(-108, .04), q(108, .04), q(108, .96), q(-108, .96)].map(([x, y]) => [x, y + 12]), '#0a1c30'); poly(ctx, [q(-108, .04), q(108, .04), q(108, .96), q(-108, .96)], '#2a68a8', '#fff', 4);
     ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(...q(0, .04)); ctx.lineTo(...q(0, .96)); ctx.stroke();
@@ -213,7 +213,7 @@ export function bowling(el, { side, play }) {
     rect(ctx, -3.6 * z, -25 * z, 7.2 * z, 2.4 * z, 0, C.red); ctx.restore();
   };
   const st = stage(el, 360, 480, (ctx, t, dt, B) => {
-    const H = st.h; ctx.fillStyle = '#20244f'; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.fillStyle = '#2b3067'; ctx.fillRect(B.x0, 64, B.w, 46);
+    const H = st.h; scene(ctx, B, '#23276b'); ctx.fillStyle = '#ffffff0d'; ctx.fillRect(B.x0, 64, B.w, 46);
     const P = (a, y) => proj(a, y).slice(0, 2);
     poly(ctx, [P(-68, -20), P(68, -20), P(68, 720), P(-68, 720)], '#1c2326'); poly(ctx, [P(-53, -20), P(53, -20), P(53, 720), P(-53, 720)], '#dba869');
     ctx.strokeStyle = '#b98547'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let a = -42; a < 53; a += 10.6) { ctx.moveTo(...P(a, -20)); ctx.lineTo(...P(a, 720)); } ctx.stroke();
@@ -225,7 +225,7 @@ export function bowling(el, { side, play }) {
     if (on && !view) { const a = swing(t) / 100 * 2, [ax, ay] = P(x, 25), [bx, by] = P(x + a * 330 / 13, 330); arrow(ctx, ax, ay, bx - ax, by - ay, .5); if (!held) hint(ctx, 'Schieben, zielen, loslassen', 180, H - 10, t); }
     // Anzeigetafel
     const z = card || s; if (!z) return;
-    [side, 1 - side].forEach((who, row) => { for (let f = 0; f < 5; f++) { const r = z.rolls[who][f], X0 = 34 + f * 64, Y0 = 6 + row * 27; rect(ctx, X0, Y0, 60, 24, 6, z.turn === who && f === z.rolls[who].length - 1 ? '#2b6266' : C.panel); if (r) { const txt = r.map((n, i) => (n === 10 && (i === 0 || f === 4) ? 'X' : i === 1 && r[0] + n === 10 && r[0] !== 10 ? '/' : n || '–')); label(ctx, txt.join('  '), X0 + 30, Y0 + 13, 14, C.text); } } dot(ctx, 17, 18 + row * 27, 7, SIDE[who]); });
+    [side, 1 - side].forEach((who, row) => { for (let f = 0; f < 5; f++) { const r = z.rolls[who][f], X0 = 34 + f * 64, Y0 = 6 + row * 27; rect(ctx, X0, Y0, 60, 24, 6, z.turn === who && f === z.rolls[who].length - 1 ? '#1f6b55' : C.panel); if (r) { const txt = r.map((n, i) => (n === 10 && (i === 0 || f === 4) ? 'X' : i === 1 && r[0] + n === 10 && r[0] !== 10 ? '/' : n || '–')); label(ctx, txt.join('  '), X0 + 30, Y0 + 13, 14, C.text); } } dot(ctx, 17, 18 + row * 27, 7, SIDE[who]); });
   }, { tall: 1.9 });
   const set = a => { x = clamp(Math.round((a - 180) / 2.5), -40, 40); };
   touch(st, { down: a => { if (on) { held = true; set(a); } }, move: (a, b, h) => { if (held && h) set(a); }, up: a => { if (!held) return; held = false; if (a !== null && on) play(`${x},${swing(performance.now() / 1000)}`); } });

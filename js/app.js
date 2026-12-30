@@ -8,7 +8,7 @@ import { badge, decode, svg } from './qr.js';
 import { ACCENTS, accentOf, GROUNDS, groundOf, paintTheme } from './theme.js';
 import { avatar, esc, goodFace, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v2.6.0'; // muss zu sw.js passen
+const VERSION = 'sr-v3.0.0'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -20,8 +20,9 @@ const ICON = {
   scan: line('M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8'),
 };
 
-let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [], keys: null, friends: [], inbox: '', wanted: null, seen: [], theme: { ground: 'petrol', accent: 'orange' } };
+let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [], keys: null, friends: [], inbox: '', wanted: null, seen: [], theme: { ground: 'nacht', accent: 'mint' }, look: 0 };
 try { const old = JSON.parse(localStorage.getItem(KEY)) || {}; for (const k in db) if (old[k] !== undefined && old[k] !== null) db[k] = old[k]; } catch { /* erster Start */ }
+if (db.look < 3) { db.look = 3; db.theme = { ground: 'nacht', accent: 'mint' }; } // neues Aussehen passend zum Icon
 paintTheme(db.theme);
 const app = $('#app');
 let open = null, screen = 'home', table = null, drawn = '';
@@ -35,6 +36,11 @@ function changed(room) {
   if (open !== room) return;
   save(); befriend(room); tellBusy(); paintRoom();
 }
+
+// Steuerkreuz wie im App-Icon, in der gewählten Farbe. Die Pfeile leuchten als LEDs reihum.
+let pads = 0;
+const dpad = (cls = '') => { const id = `kreuz${++pads}`, d = 'M39.8 14.3H60.2a2.5 2.5 0 0 1 2.5 2.5V33.4H79.3a2.5 2.5 0 0 1 2.5 2.5V56.3a2.5 2.5 0 0 1-2.5 2.5H62.7V75.4a2.5 2.5 0 0 1-2.5 2.5H39.8a2.5 2.5 0 0 1-2.5-2.5V58.8H20.7a2.5 2.5 0 0 1-2.5-2.5V35.9a2.5 2.5 0 0 1 2.5-2.5H37.3V16.8a2.5 2.5 0 0 1 2.5-2.5z';
+  return `<span class="dpad ${cls}" aria-hidden="true"><svg viewBox="14 10 72 80"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop class="g1"/><stop class="g2" offset="1"/></linearGradient></defs><path class="base" d="${d}" transform="translate(0 8.6)"/><g class="top"><path d="${d}" fill="url(#${id})"/>${['50,21.1 55.1,28.1 44.9,28.1', '75,46.1 68,41 68,51.2', '50,71.1 55.1,64.1 44.9,64.1', '25,46.1 32,41 32,51.2'].map((p, i) => `<polygon points="${p}" style="--i:${i}"/>`).join('')}</g></svg></span>`; };
 
 // ---------- Kleine Helfer ----------
 const put = (el, html) => { if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; return true; } return false; };
@@ -64,7 +70,7 @@ function home() {
   if (!db.joined) return !db.web && !installed() && phone ? install() : welcome();
   screen = 'home'; open = null; drawn = ''; table?.destroy(); table = null;
   app.innerHTML = `<div class="screen">
-    <header class="top"><h1>${[...'Spielrunde'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</h1><nav><button class="round" data-stats aria-label="Bilanz">${ICON.trophy}</button><button class="round me" data-profile aria-label="Mein Profil">${avatar(db.name, db.photo)}</button></nav></header>
+    <header class="top"><h1>${dpad()}${[...'Spielrunde'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</h1><nav><button class="round" data-stats aria-label="Bilanz">${ICON.trophy}</button><button class="round me" data-profile aria-label="Mein Profil">${avatar(db.name, db.photo)}</button></nav></header>
     <section id="friends" aria-label="Freunde"></section>
     <button class="btn join" data-join>Code eingeben</button>
     <section class="games">${GAMES.map((g, i) => `<button class="game" data-game="${g.id}" style="--i:${i};--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.name}</b></button>`).join('')}</section></div>`;
@@ -99,7 +105,7 @@ const STEPS = apple ? [['share', inApp ? 'Öffne diese Seite zuerst in Safari. T
 const steps = () => `<ol class="steps">${STEPS.map(([i, t]) => `<li><span>${ICON[i]}</span>${t}</li>`).join('')}</ol>`;
 function install(done = false) {
   screen = 'install';
-  app.innerHTML = `<div class="screen welcome install"><img src="icons/icon-192.png" alt="">${db.wanted ? `<p class="from"><b>${esc(db.wanted.name)}</b> möchte mit dir spielen</p>` : ''}<h2>${done ? 'Spielrunde ist installiert' : 'Spielrunde installieren'}</h2>
+  app.innerHTML = `<div class="screen welcome install">${dpad('big')}${db.wanted ? `<p class="from"><b>${esc(db.wanted.name)}</b> möchte mit dir spielen</p>` : ''}<h2>${done ? 'Spielrunde ist installiert' : 'Spielrunde installieren'}</h2>
     <p>${done ? 'Öffne die App jetzt von deinem Startbildschirm.' : 'Dann hast du die App auf deinem Startbildschirm und kannst auch ohne Internet spielen.'}</p>
     ${done ? '' : prompt ? '<button class="btn" data-install>Jetzt installieren</button>' : steps()}${db.wanted ? `<p class="hint">Hast du Spielrunde schon? Dann öffne die App, tippe auf „Freund scannen“ und scanne den Code dort.</p>` : ''}<button class="link" data-web>Ohne Installieren weiter</button></div>`;
   $('[data-web]').onclick = () => { db.web = true; save(); home(); };
@@ -133,7 +139,7 @@ function wireProfile(el, done) {
 }
 function welcome() {
   screen = 'welcome';
-  app.innerHTML = `<div class="screen welcome"><div class="logos">${['darts', 'ludo', 'pong'].map((id, i) => `<span class="pic" style="--i:${i}">${GAMES.find(g => g.id === id).pic}</span>`).join('')}</div>
+  app.innerHTML = `<div class="screen welcome">${dpad('big')}
     ${profileForm('Willkommen bei Spielrunde', 'Wie willst du im Spiel heißen? Name und Foto sehen nur du und deine Gegner.', 'Los geht’s')}</div>`;
   wireProfile(app, home);
 }
@@ -588,7 +594,9 @@ async function update() {
 
 net.listeners.add(() => { if (open) paintRoom(); if (net.online && awake()) friends?.all('hi'); });
 setInterval(() => { if (open) paintRoom(); }, 5000);
-document.body.insertAdjacentHTML('afterbegin', `<div class="sky" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>`);
+document.body.insertAdjacentHTML('afterbegin', `<div class="sky" aria-hidden="true">${Array.from({ length: 34 }, (_, i) => `<i style="--x:${Math.floor(Math.random() * Math.max(innerWidth, innerHeight) / 24)};--y:${Math.floor(Math.random() * Math.max(innerWidth, innerHeight) / 24)};--i:${i}"></i>`).join('')}</div>`);
+// Beim Start geht das Steuerkreuz an
+if (!matchMedia('(prefers-reduced-motion:reduce)').matches) { document.body.insertAdjacentHTML('beforeend', `<div class="boot" aria-hidden="true">${dpad('big')}</div>`); setTimeout(() => $('.boot')?.remove(), 1500); }
 const kept = db.room;
 history.replaceState(null, ''); readLink();
 addEventListener('hashchange', () => { readLink(); if (db.wanted && !running()) { if (screen === 'home') askWanted(); else if (!db.joined) home(); } });

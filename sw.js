@@ -2,10 +2,10 @@
 // Die App-Dateien liegen in einem festen Cache und werden immer von dort geladen.
 // Neue Versionen kommen nur an, wenn man in der App auf „Nach Updates suchen“ → „Jetzt aktualisieren“ tippt.
 // VERSION muss zu VERSION in js/app.js passen – bei jedem Update beide erhöhen.
-const VERSION = 'sr-v2.6.0';
+const VERSION = 'sr-v3.0.0';
 const APP_CACHE = 'sr-app';
 const SHELL = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/led.css',
   'js/app.js', 'js/bot.js', 'js/games.js', 'js/net.js', 'js/room.js', 'js/profile.js', 'js/friends.js', 'js/qr.js', 'js/theme.js',
   'js/rules/animals.js', 'js/rules/bowling.js', 'js/rules/carrom.js', 'js/rules/chess.js', 'js/rules/cups.js',
   'js/rules/darts.js', 'js/rules/four.js', 'js/rules/golf.js', 'js/rules/hammer.js', 'js/rules/index.js',
@@ -13,7 +13,7 @@ const SHELL = [
   'js/rules/races.js', 'js/rules/strokes.js', 'js/rules/ttt.js', 'js/rules/util.js', 'js/views/art.js',
   'js/views/board.js', 'js/views/chess.js', 'js/views/field.js', 'js/views/four.js', 'js/views/kit.js',
   'js/views/race.js', 'js/views/skill.js',
-  'icons/favicon-64.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
+  'icons/kreuz-64.png', 'icons/kreuz-192.png', 'icons/kreuz-512.png', 'icons/kreuz-maskable-512.png', 'icons/kreuz-180.png',
 ];
 
 self.addEventListener('install', e => {

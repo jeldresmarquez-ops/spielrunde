@@ -1,5 +1,5 @@
 // Wettlauf-Spiele. run(seed, punkte => …, endstand => …) startet, stop() bricht ab.
-import { C, clamp, dot, frame, label, nextTo, rect, SIDE, sprite, stage, touch } from './kit.js';
+import { C, clamp, dot, frame, label, nextTo, rect, SIDE, sprite, stage, touch, scene } from './kit.js';
 import { BOMB, JUICE, NAMES, PICS } from './art.js';
 import { fruit as F, gravity as G, identico as I, math as M } from '../rules/races.js';
 
@@ -39,7 +39,7 @@ export function fruit(el) {
   return { stop: () => { halt(); st?.stop(); }, run(seed, score, done) {
     el.innerHTML = `<div class="race">${bar}<div class="pad"></div></div>`; const all = F.throws(seed), flying = []; let k = 0, n = 0, t = 0, over = false, blade = [], red = 0;
     st = stage(el.querySelector('.pad'), 360, 480, (ctx, now, dt, B) => {
-      if (!over) t += dt; ctx.fillStyle = '#6d4426'; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.fillStyle = '#5c3820'; for (let y = 58; y < B.h; y += 62) ctx.fillRect(B.x0, B.y0 + y, B.w, 4);
+      if (!over) t += dt; scene(ctx, B, '#4a2812'); ctx.fillStyle = '#ffffff08'; for (let y = 58; y < B.h; y += 62) ctx.fillRect(B.x0, B.y0 + y, B.w, 4);
       while (!over && k < all.length && all[k].t <= t) { const a = all[k++]; flying.push({ ...a, y: 510, a: 0, cut: false }); }
       for (let i = flying.length; i--;) { const f = flying[i]; f.x += f.vx * dt; f.y -= f.vy * dt; f.vy -= gx * dt; f.a += f.spin * dt; if (f.y > 560 && f.vy < 0) { flying.splice(i, 1); continue; } const pic = f.kind < 0 ? BOMB : PICS[f.kind], [fx, fy] = map(f);
         if (!f.cut) sprite(ctx, pic, fx, fy, 74, f.a); else { f.off += dt * 90; for (const d of [-1, 1]) { ctx.save(); ctx.translate(fx - Math.sin(f.dir) * f.off * d, fy + Math.cos(f.dir) * f.off * d); ctx.rotate(f.dir); ctx.beginPath(); ctx.rect(-60, d < 0 ? -60 : 0, 120, 60); ctx.clip(); sprite(ctx, pic, 0, 0, 74, f.a - f.dir); ctx.restore(); } } }
@@ -89,8 +89,8 @@ export function gravity(el, { side = 0 } = {}) {
         if (link.bot && !foe.out) { pilot(); if (step(foe, d, false)) { lose(foe); link.fell(Math.floor(m)); if (!live) break; } } else if (!foe.out) step(foe, d, true);
         if (step(me, d, false)) { over = true; lose(me); }
       }
-      ctx.fillStyle = '#142c44'; ctx.fillRect(B.x0, B.y0, B.w, B.h); const L = B.w + 40; for (let i = 0; i < 40; i++) dot(ctx, B.x0 + ((i * 83 - m * (6 + i % 3 * 5)) % L + L) % L - 20, top + 20 + (i * 47.300) % (tall - 40), 1.5 + i % 3, '#ffffff3a');
-      ctx.fillStyle = '#7fd0c4'; ctx.fillRect(B.x0, top - 20, B.w, 20); ctx.fillRect(B.x0, bot, B.w, 20); ctx.fillStyle = '#4e9d92'; for (let x = B.x0 - 34 - (m * PX) % 34; x < W; x += 34) { ctx.fillRect(x, top - 20, 16, 20); ctx.fillRect(x, bot, 16, 20); }
+      scene(ctx, B, '#143457'); const L = B.w + 40; for (let i = 0; i < 40; i++) dot(ctx, B.x0 + ((i * 83 - m * (6 + i % 3 * 5)) % L + L) % L - 20, top + 20 + (i * 47.300) % (tall - 40), 1.5 + i % 3, '#ffffff3a');
+      ctx.fillStyle = C.accent; ctx.fillRect(B.x0, top - 20, B.w, 20); ctx.fillRect(B.x0, bot, B.w, 20); ctx.fillStyle = '#06101a8c'; for (let x = B.x0 - 34 - (m * PX) % 34; x < W; x += 34) { ctx.fillRect(x, top - 20, 16, 20); ctx.fillRect(x, bot, 16, 20); }
       for (const o of list) { const a = X + (o.at - m) * PX, w = o.w * PX; if (a > W || a + w < B.x0) continue;
         if (o.hole) { ctx.fillStyle = '#0a1826'; ctx.fillRect(a, o.up ? top - 21 : bot - 1, w, 22); ctx.fillStyle = '#e8fffb'; for (const x of [a - 4, a + w]) ctx.fillRect(x, o.up ? top - 20 : bot, 4, 20); continue; }
         const h = o.h * (BOT - TOP), edge = o.up ? V(TOP + h) : V(BOT - S - h) + S; rect(ctx, a, o.up ? top - 6 : edge, w, (o.up ? edge - top : bot - edge) + 6, 8, '#b5673a', '#7a3f20', 4); }

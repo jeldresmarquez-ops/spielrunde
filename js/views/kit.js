@@ -1,5 +1,5 @@
 // Werkzeuge für alle gezeichneten Spiele.
-export const C = { bg: '#0e2629', panel: '#17383b', line: '#2b5154', text: '#f5f0e3', soft: '#a9c0bd', accent: '#ffb454', red: '#ea4f3b', yellow: '#ffd042', blue: '#2467b0', light: '#f0e4ca', dark: '#6a998c', ink: '#2c2522' };
+export const C = { bg: '#0e2629', panel: '#17383b', line: '#2b5154', text: '#f5f0e3', soft: '#a9c0bd', accent: '#ffb454', red: '#ea4f3b', yellow: '#ffd042', blue: '#2467b0', light: '#e6ddc8', dark: '#6a998c', ink: '#2c2522' };
 export const SIDE = [C.red, C.yellow];
 export const FONT = 'ui-rounded,"SF Pro Rounded",system-ui,"Segoe UI",sans-serif';
 export const lerp = (a, b, k) => a + (b - a) * k;
@@ -66,8 +66,16 @@ export function stage(el, w0, h0, draw, { tall = 1, wide = 1 } = {}) {
 }
 export function label(ctx, text, x, y, size, color, outline, align = 'center') {
   ctx.font = `800 ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle';
-  if (outline) { ctx.lineWidth = size / 5; ctx.strokeStyle = '#0e2629dd'; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); }
+  if (outline) { ctx.lineWidth = size / 5; ctx.strokeStyle = '#07070cdd'; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); }
   ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
+// Dunkler Hintergrund mit farbigem Schein und LED-Raster
+let grid;
+export function scene(ctx, B, color) {
+  if (!grid) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 48; x.fillStyle = '#ffffff16'; x.beginPath(); x.arc(24, 24, 3, 0, 7); x.fill(); grid = ctx.createPattern(c, 'repeat'); }
+  const cx = B.x0 + B.w / 2, cy = B.y0 + B.h / 2, g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(B.w, B.h) * .62), k = B.w / Math.max(12, Math.round(B.w * 16 / Math.min(B.w, B.h))) / 48;
+  g.addColorStop(0, color); g.addColorStop(1, '#0a0a11'); ctx.fillStyle = g; ctx.fillRect(B.x0, B.y0, B.w, B.h);
+  grid.setTransform(new DOMMatrix([k, 0, 0, k, B.x0, B.y0])); ctx.fillStyle = grid; ctx.fillRect(B.x0, B.y0, B.w, B.h);
 }
 export function dot(ctx, x, y, r, fill, stroke, lw = 2) {
   ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2);

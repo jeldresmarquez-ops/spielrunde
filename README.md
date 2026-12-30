@@ -13,4 +13,5 @@
 - Spielablauf wie bei „2 Player Games“: 3-2-1 vor jeder Runde, Halbkreis „Du bist dran“ am Rand, Hintergrund wechselt mit dem Spieler, großes Wort am Ende (`countIn`, `bubble`, `finale` in `js/app.js`).
 - Freunde (`js/friends.js`): Nach einem Online-Spiel kennen beide den öffentlichen Schlüssel des anderen. Daraus entsteht ein geheimer Kanal für „online“, „offline“ und Einladungen.
 - QR-Codes (`js/qr.js`): eigener Erzeuger und Leser, ohne fremde Bausteine. Im Profil gibt es zwei: „Freund werden“ (öffentlicher Schlüssel, Briefkasten-Geheimwort und Name im `#g=`- oder `#u=`-Teil des Links; mit Punkten und Foto in der Mitte) und „App installieren“. „Freund scannen“ liest den Code mit der Kamera in der App, weil die iPhone-Kamera Links immer im Browser öffnet.
+- Aussehen: `css/led.css` liegt über `css/app.css` (dunkel, LEDs, Tasten wie das Steuerkreuz im App-Icon). Hintergrund der Zeichenflächen: `scene()` in `js/views/kit.js`. Icons: `python scripts/make_icons.py`.
 - Farben (`js/theme.js`): Hintergrund und Knöpfe lassen sich in den Einstellungen ändern.
