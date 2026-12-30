@@ -7,3 +7,5 @@
 - Physik in `js/rules/` nur mit + - * / und sqrt: Beide Handys rechnen jeden Zug selbst nach und müssen exakt dasselbe erhalten.
 - Update: VERSION in `sw.js` UND `js/app.js` erhöhen, pushen. Handys aktualisieren nur über Einstellungen → Nach Updates suchen.
 - Online: öffentliche MQTT-Vermittler (EMQX und HiveMQ, parallel), AES-GCM mit Schlüssel aus dem Code. Keine Verfügbarkeitsgarantie; Tausch nur in `js/net.js` und der CSP in `index.html`.
+- Profil und Bilanz: `js/profile.js`. Name, Foto (auf max. 192 px verkleinert) und Ergebnisse liegen nur im localStorage. Das Foto geht bei Online-Partien einmal verschlüsselt an den Gegner (Themen `fh`/`fg`).
+- Handygrößen: `fit()` in `js/app.js` verkleinert das Spielfeld, bis nichts mehr scrollt. Prüfen im Browser mit `await T.check()`.

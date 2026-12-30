@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { goodFace, record, sum } from '../js/profile.js';
 import { BotRoom, Room, cleanCode } from '../js/room.js';
 // Nachgebauter Vermittler, der Nachrichten verdoppelt, verzögert und ausfallen kann.
 class Fake {
@@ -20,10 +21,10 @@ class Fake {
   fits(p, t) { return p.slice(0, -1) === t.slice(0, t.lastIndexOf('/') + 1); }
 }
 const wait = (ms = 60) => new Promise(r => setTimeout(r, ms));
-async function pair(game) {
-  const hub = new Fake(), a = Room.host(game, 'A', { transport: hub.client('a') });
+async function pair(game, fa = '', fb = '') {
+  const hub = new Fake(), a = Room.host(game, 'A', { transport: hub.client('a'), photo: fa });
   await a.ready;
-  const b = Room.join(a.code, 'B', { transport: hub.client('b') });
+  const b = Room.join(a.code, 'B', { transport: hub.client('b'), photo: fb });
   await b.ready; await wait();
   return { hub, a, b };
 }
@@ -91,4 +92,18 @@ test('Gegen den Bot', async () => {
   while (!r.view().result) { if (r.view().myTurn) r.play(r.view().state.cells.indexOf(-1)); else await r.think(0); }
   r.nextRound(); assert.equal(r.view().round, 2); assert.equal(r.view().turn, 1);
   await r.close();
+});
+test('Profilbilder kommen beim anderen an und werden beim Verlassen gelöscht', async () => {
+  const A = 'data:image/jpeg;base64,' + 'QUJD'.repeat(2000), B = 'data:image/jpeg;base64,QUJE';
+  const { a, b, hub } = await pair('ttt', A, B);
+  assert.equal(b.face, A); assert.equal(a.face, B);
+  await a.close({ erase: true }); await b.close({ erase: true }); await wait();
+  assert.equal(hub.kept.size, 0);
+  for (const bad of ['javascript:1', 'data:image/svg+xml;base64,QUJD', 'data:image/jpeg;base64,QUJD" onerror="x', 'https://x.de/a.jpg', 'data:image/jpeg;base64,' + 'A'.repeat(30000), null]) assert.ok(!goodFace(bad));
+});
+test('Bilanz zählt jede Runde einmal', () => {
+  const db = { tally: {}, log: [] };
+  assert.ok(record(db, { id: 'x:1', game: 'ttt', end: 'w', foe: 'Bot' })); assert.ok(!record(db, { id: 'x:1', game: 'ttt', end: 'w', foe: 'Bot' }));
+  record(db, { id: 'x:2', game: 'ttt', end: 'l', foe: 'Bot' }); record(db, { id: 'y:1', game: 'four', end: 'd', foe: 'Bot' });
+  assert.deepEqual(sum(db.tally), { w: 1, l: 1, d: 1 }); assert.deepEqual(db.tally.ttt, { w: 1, l: 1, d: 0 });
 });

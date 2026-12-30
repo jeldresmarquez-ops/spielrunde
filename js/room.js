@@ -5,6 +5,7 @@
 import { net } from './net.js';
 import { RULES } from './rules/index.js';
 import { hash } from './rules/util.js';
+import { goodFace } from './profile.js';
 
 const PROTO = 2;
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // ohne 0/O, 1/I/L
@@ -37,11 +38,13 @@ const runOk = r => r === undefined || r === null || (typeof r === 'object' && Nu
 
 export class Room {
   // data: { code, role: 0 Gastgeber | 1 Gast, mine, theirs }
-  constructor(data, { onChange = () => {}, transport = net } = {}) {
+  constructor(data, { onChange = () => {}, transport = net, photo = '' } = {}) {
     Object.assign(this, data);
     this.onChange = onChange;
     this.net = transport;
     this.seen = 0;
+    this.photo = photo;
+    this.faces = {};
     this.error = null;
     // App mitten im Wettlauf neu geladen: Der bisherige Punktestand zählt.
     if (this.mine.run?.started && !this.mine.run.done) { this.mine.run = { ...this.mine.run, done: true }; this.bump(); }
@@ -63,13 +66,13 @@ export class Room {
     if (this.closed) return;
     this.topic = topic; this.key = key;
     const mineAt = this.role ? `${topic}/g/${this.mine.pid}` : `${topic}/h/s`;
-    this.at = { state: mineAt, live: `${topic}/${this.role ? 'pg' : 'ph'}/${this.mine.pid}` };
-    this.subsList = this.role ? [`${topic}/h/+`, `${topic}/ph/+`] : [`${topic}/g/+`, `${topic}/pg/+`];
+    this.at = { state: mineAt, live: `${topic}/${this.role ? 'pg' : 'ph'}/${this.mine.pid}`, face: `${topic}/${this.role ? 'fg' : 'fh'}/${this.mine.pid}` };
+    this.subsList = this.role ? [`${topic}/h/+`, `${topic}/ph/+`, `${topic}/fh/+`] : [`${topic}/g/+`, `${topic}/pg/+`, `${topic}/fg/+`];
     // Der Reihe nach verarbeiten, sonst überholen sich entschlüsselte Nachrichten.
     let line = Promise.resolve();
     for (const s of this.subsList) this.net.subscribe(s, (t, p) => { line = line.then(() => this.receive(t, p)).catch(() => {}); });
     // Gäste melden sich erst, wenn sie den Gastgeber gefunden haben.
-    if (!this.role || this.theirs) await this.push();
+    if (!this.role || this.theirs) { await this.push(); this.sendFace(); }
     this.beat = setInterval(() => this.pulse(), BEAT);
     this.pulse();
   }
@@ -92,6 +95,13 @@ export class Room {
     const sealed = await this.seal(this.mine);
     if (!this.closed && seq === this.mine.seq) this.net.publish(this.at.state, sealed, true);
   }
+  // Das Profilbild geht nur einmal raus, nicht mit jedem Zug.
+  async sendFace() {
+    if (!this.photo || !this.key || this.error) return;
+    const p = await this.seal({ pid: this.mine.pid, face: this.photo });
+    if (!this.closed) this.net.publish(this.at.face, p, true);
+  }
+  get face() { return this.faces[this.theirs?.pid] || ''; }
   async pulse(bye = false, left = false) {
     if (!this.key || this.error || (this.role && !this.theirs)) return;
     const p = await this.seal({ pid: this.mine.pid, bye, left, t: Date.now() });
@@ -100,11 +110,15 @@ export class Room {
   }
 
   async receive(topic, payload) {
-    if (this.closed || !payload.length) return;
+    if (this.closed || !payload.length || payload.length > 60000) return;
     let r;
     try { r = await this.unseal(payload); } catch { return; }
     if (this.closed || !r || typeof r.pid !== 'string') return;
-    const live = topic.split('/')[2][0] === 'p';
+    const kind = topic.split('/')[2][0], live = kind === 'p';
+    if (kind === 'f') {
+      if (goodFace(r.face) && Object.keys(this.faces).length < 8) { this.faces[r.pid] = r.face; this.onChange(this); }
+      return;
+    }
     if (live) {
       if (r.pid !== this.theirs?.pid) return;
       const was = this.opponentHere;
@@ -126,7 +140,7 @@ export class Room {
     if (first) this.seen = Date.now();
     if (first && this.role) { this.mine.game = r.game; this.bump(); }
     const changed = this.merge();
-    if (first || changed) { this.push(); if (first) this.pulse(); }
+    if (first || changed) { this.push(); if (first) { this.pulse(); if (this.role) this.sendFace(); } }
     this.onChange(this);
   }
 
@@ -245,11 +259,11 @@ export class Room {
   async close({ erase = false } = {}) {
     if (this.key && !this.closed && !this.error) {
       await this.pulse(true, erase);
-      if (erase) this.net.publish(this.at.state, EMPTY, true);
+      if (erase) for (const t of [this.at.state, this.at.face]) this.net.publish(t, EMPTY, true);
     }
     this.closed = true;
     clearInterval(this.beat);
-    if (this.at) this.net.forget(this.at.state);
+    if (this.at) for (const t of [this.at.state, this.at.face]) this.net.forget(t);
     for (const s of this.subsList || []) this.net.unsubscribe(s);
   }
 }
