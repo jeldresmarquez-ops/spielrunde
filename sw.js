@@ -1,8 +1,8 @@
-// Spielrunde – Offline-Betrieb mit MANUELLEN Updates.
+// Game Time – Offline-Betrieb mit MANUELLEN Updates.
 // Die App-Dateien liegen in einem festen Cache und werden immer von dort geladen.
 // Neue Versionen kommen nur an, wenn man in der App auf „Nach Updates suchen“ → „Jetzt aktualisieren“ tippt.
 // VERSION muss zu VERSION in js/app.js passen – bei jedem Update beide erhöhen.
-const VERSION = 'sr-v3.0.0';
+const VERSION = 'sr-v3.0.1';
 const APP_CACHE = 'sr-app';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/led.css',

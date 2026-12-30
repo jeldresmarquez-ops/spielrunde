@@ -16,4 +16,4 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     res.end(body);
   } catch { res.writeHead(404); res.end('Not found'); }
-}).listen(port, () => console.log(`Spielrunde auf http://localhost:${port}`));
+}).listen(port, () => console.log(`Game Time auf http://localhost:${port}`));

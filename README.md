@@ -1,4 +1,4 @@
-# Spielrunde
+# Game Time
 19 Spiele, alleine gegen einen Bot (Einfach/Mittel/Schwer) oder online gegen Freunde per 6-stelligem Code. Reine Web-App ohne Build.
 
 - Testen: `node scripts/serve.mjs` → http://localhost:5186. Zweiter Spieler: http://127.0.0.1:5186 (eigener Speicher).

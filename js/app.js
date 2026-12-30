@@ -8,7 +8,7 @@ import { badge, decode, svg } from './qr.js';
 import { ACCENTS, accentOf, GROUNDS, groundOf, paintTheme } from './theme.js';
 import { avatar, esc, goodFace, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v3.0.0'; // muss zu sw.js passen
+const VERSION = 'sr-v3.0.1'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -70,11 +70,11 @@ function home() {
   if (!db.joined) return !db.web && !installed() && phone ? install() : welcome();
   screen = 'home'; open = null; drawn = ''; table?.destroy(); table = null;
   app.innerHTML = `<div class="screen">
-    <header class="top"><h1>${dpad()}${[...'Spielrunde'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</h1><nav><button class="round" data-stats aria-label="Bilanz">${ICON.trophy}</button><button class="round me" data-profile aria-label="Mein Profil">${avatar(db.name, db.photo)}</button></nav></header>
+    <header class="top"><h1>${dpad()}${[...'Game Time'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</h1><nav><button class="round" data-stats aria-label="Bilanz">${ICON.trophy}</button><button class="round me" data-profile aria-label="Mein Profil">${avatar(db.name, db.photo)}</button></nav></header>
     <section id="friends" aria-label="Freunde"></section>
     <button class="btn join" data-join>Code eingeben</button>
     <section class="games">${GAMES.map((g, i) => `<button class="game" data-game="${g.id}" style="--i:${i};--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.name}</b></button>`).join('')}</section></div>`;
-  $('h1').setAttribute('aria-label', 'Spielrunde');
+  $('h1').setAttribute('aria-label', 'Game Time');
   startFriends(); paintFriends(); askWanted();
   app.querySelectorAll('[data-game]').forEach(b => { b.onclick = () => gameSheet(GAMES.find(g => g.id === b.dataset.game)); });
   $('[data-join]').onclick = joinSheet;
@@ -97,17 +97,17 @@ const installed = () => navigator.standalone === true || ['standalone', 'fullscr
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), phone = apple || /Android/.test(navigator.userAgent);
 let prompt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; if (screen === 'install') install(); });
-addEventListener('appinstalled', () => { prompt = null; if (screen === 'install') install(true); else toast('Spielrunde ist installiert'); });
+addEventListener('appinstalled', () => { prompt = null; if (screen === 'install') install(true); else toast('Game Time ist installiert'); });
 async function installNow() { const p = prompt; prompt = null; if (!p) return; await p.prompt(); if ((await p.userChoice).outcome !== 'accepted' && screen === 'install') install(); }
 const ua = navigator.userAgent, inApp = apple && !/Safari\//.test(ua);
-const STEPS = apple ? [['share', inApp ? 'Öffne diese Seite zuerst in Safari. Tippe dort auf das Teilen-Zeichen.' : /CriOS/.test(ua) ? 'Tippe ganz oben neben der Adresse auf das Teilen-Zeichen.' : 'Tippe auf das Teilen-Zeichen. Siehst du es nicht, tippe zuerst auf die drei Punkte.'], ['plus', 'Wische nach unten und tippe auf „Zum Home-Bildschirm“.'], ['next', 'Tippe auf „Hinzufügen“ und öffne Spielrunde dort.']]
-  : [['gear', 'Tippe oben rechts auf die drei Punkte.'], ['plus', 'Tippe auf „App installieren“ oder „Zum Startbildschirm“.'], ['next', 'Öffne Spielrunde von deinem Startbildschirm.']];
+const STEPS = apple ? [['share', inApp ? 'Öffne diese Seite zuerst in Safari. Tippe dort auf das Teilen-Zeichen.' : /CriOS/.test(ua) ? 'Tippe ganz oben neben der Adresse auf das Teilen-Zeichen.' : 'Tippe auf das Teilen-Zeichen. Siehst du es nicht, tippe zuerst auf die drei Punkte.'], ['plus', 'Wische nach unten und tippe auf „Zum Home-Bildschirm“.'], ['next', 'Tippe auf „Hinzufügen“ und öffne Game Time dort.']]
+  : [['gear', 'Tippe oben rechts auf die drei Punkte.'], ['plus', 'Tippe auf „App installieren“ oder „Zum Startbildschirm“.'], ['next', 'Öffne Game Time von deinem Startbildschirm.']];
 const steps = () => `<ol class="steps">${STEPS.map(([i, t]) => `<li><span>${ICON[i]}</span>${t}</li>`).join('')}</ol>`;
 function install(done = false) {
   screen = 'install';
-  app.innerHTML = `<div class="screen welcome install">${dpad('big')}${db.wanted ? `<p class="from"><b>${esc(db.wanted.name)}</b> möchte mit dir spielen</p>` : ''}<h2>${done ? 'Spielrunde ist installiert' : 'Spielrunde installieren'}</h2>
+  app.innerHTML = `<div class="screen welcome install">${dpad('big')}${db.wanted ? `<p class="from"><b>${esc(db.wanted.name)}</b> möchte mit dir spielen</p>` : ''}<h2>${done ? 'Game Time ist installiert' : 'Game Time installieren'}</h2>
     <p>${done ? 'Öffne die App jetzt von deinem Startbildschirm.' : 'Dann hast du die App auf deinem Startbildschirm und kannst auch ohne Internet spielen.'}</p>
-    ${done ? '' : prompt ? '<button class="btn" data-install>Jetzt installieren</button>' : steps()}${db.wanted ? `<p class="hint">Hast du Spielrunde schon? Dann öffne die App, tippe auf „Freund scannen“ und scanne den Code dort.</p>` : ''}<button class="link" data-web>Ohne Installieren weiter</button></div>`;
+    ${done ? '' : prompt ? '<button class="btn" data-install>Jetzt installieren</button>' : steps()}${db.wanted ? `<p class="hint">Hast du Game Time schon? Dann öffne die App, tippe auf „Freund scannen“ und scanne den Code dort.</p>` : ''}<button class="link" data-web>Ohne Installieren weiter</button></div>`;
   $('[data-web]').onclick = () => { db.web = true; save(); home(); };
   if ($('[data-install]')) $('[data-install]').onclick = installNow;
 }
@@ -140,7 +140,7 @@ function wireProfile(el, done) {
 function welcome() {
   screen = 'welcome';
   app.innerHTML = `<div class="screen welcome">${dpad('big')}
-    ${profileForm('Willkommen bei Spielrunde', 'Wie willst du im Spiel heißen? Name und Foto sehen nur du und deine Gegner.', 'Los geht’s')}</div>`;
+    ${profileForm('Willkommen bei Game Time', 'Wie willst du im Spiel heißen? Name und Foto sehen nur du und deine Gegner.', 'Los geht’s')}</div>`;
   wireProfile(app, home);
 }
 function profileSheet() {
@@ -245,7 +245,7 @@ async function scanSheet() {
     <label class="btn quiet photo">Bild aus der Galerie<input type="file" accept="image/*"></label><button class="btn quiet" data-close>Abbrechen</button>`);
   const video = $('video', d), err = $('.err', d), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
   const look = (src, w, h, sx = 0, sy = 0, sw = w, sh = h) => { c.width = w; c.height = h; x.drawImage(src, sx, sy, sw, sh, 0, 0, w, h); return decode(x.getImageData(0, 0, w, h)); };
-  const found = text => { const card = readCard(text); if (card) { d.close(); addFriend(card); return true; } err.textContent = text.startsWith(site()) ? 'Das ist der Code zum Herunterladen. Scanne den persönlichen Code mit dem Foto.' : 'Das ist kein Code von Spielrunde.'; return false; };
+  const found = text => { const card = readCard(text); if (card) { d.close(); addFriend(card); return true; } err.textContent = text.startsWith(site()) ? 'Das ist der Code zum Herunterladen. Scanne den persönlichen Code mit dem Foto.' : 'Das ist kein Code von Game Time.'; return false; };
   await startFriends();
   $('[type=file]', d).onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -508,7 +508,7 @@ function paintRoom() {
   if (v.waiting) {
     if (drawn !== 'wait') {
       app.innerHTML = `<div class="screen">${head}<section class="lobby"><p>Sag deinem Freund diesen Code:</p><div class="bigcode" aria-label="${r.code.split('').join(' ')}">${r.code.split('').map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</div>
-        <button class="btn" data-share>${ICON.share}Code verschicken</button><div class="radar"><span class="pic">${g.pic}</span></div><p class="pulse">Warte auf deinen Freund</p><p class="hint">Er öffnet Spielrunde, tippt auf „Code eingeben“ und schreibt den Code ab. Dann geht es sofort los.</p><p class="net" role="status"></p></section><section id="friends" aria-label="Freunde"></section></div>`;
+        <button class="btn" data-share>${ICON.share}Code verschicken</button><div class="radar"><span class="pic">${g.pic}</span></div><p class="pulse">Warte auf deinen Freund</p><p class="hint">Er öffnet Game Time, tippt auf „Code eingeben“ und schreibt den Code ab. Dann geht es sofort los.</p><p class="net" role="status"></p></section><section id="friends" aria-label="Freunde"></section></div>`;
       $('[data-back]').onclick = askLeave; $('[data-share]').onclick = () => share(r); drawn = 'wait';
       if (asked) { $('.lobby .pulse').textContent = `Warte auf ${asked.name}`; $('.lobby .hint').textContent = `Die Einladung ist raus. Sobald ${asked.name} auf „Mitspielen“ tippt, geht es los.`; }
     }
@@ -532,7 +532,7 @@ function paintRoom() {
 }
 
 async function share(r) {
-  const text = `Spiel mit mir ${GAMES.find(g => g.id === r.game).name} auf Spielrunde! Mein Code: ${r.code}`;
+  const text = `Spiel mit mir ${GAMES.find(g => g.id === r.game).name} auf Game Time! Mein Code: ${r.code}`;
   return send(text, site());
 }
 async function send(text, url) {
@@ -561,7 +561,7 @@ function paintProfile() {
   $('[data-set]').onclick = settings; $('[data-name]').onclick = profileSheet; $('[data-scan2]').onclick = scanSheet;
   // Antippen macht den Code groß. So lässt er sich vom Handy leichter scannen.
   app.querySelectorAll('[data-big]').forEach(b => { b.onclick = () => { if (b.firstElementChild) sheet(`<div class="bigcodeqr"><h2>${b.dataset.big === 'friend' ? 'Mein persönlicher Code' : 'App herunterladen'}</h2>${b.innerHTML}</div><button class="btn quiet" data-close>Schließen</button>`); }; });
-  app.querySelectorAll('[data-send]').forEach(b => { b.onclick = () => { const mine = b.dataset.send === 'friend', link = mine ? friendLink() : appLink(); if (link) send(mine ? `Werde mein Freund auf Spielrunde! ${db.name}` : 'Installiere dir Spielrunde und spiel mit mir!', link); }; });
+  app.querySelectorAll('[data-send]').forEach(b => { b.onclick = () => { const mine = b.dataset.send === 'friend', link = mine ? friendLink() : appLink(); if (link) send(mine ? `Werde mein Freund auf Game Time! ${db.name}` : 'Installiere dir Game Time und spiel mit mir!', link); }; });
 }
 
 // ---------- Einstellungen ----------

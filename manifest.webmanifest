@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Spielrunde",
-  "short_name": "Spielrunde",
+  "name": "Game Time",
+  "short_name": "Game Time",
   "description": "19 Spiele gegen den Bot oder online gegen Freunde.",
   "lang": "de",
   "start_url": "./",
