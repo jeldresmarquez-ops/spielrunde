@@ -129,3 +129,36 @@ test('Gravity Run gegen den Bot endet sofort', async () => {
   assert.deepEqual(r.view().result, { winner: 1, why: 'crash' });
   await r.close();
 });
+// ---------- Freunde ----------
+const { Friends, idOf, newKeys } = await import('../js/friends.js');
+async function person(hub, id, name, more = {}) {
+  const db = { keys: await newKeys(), friends: [], name, photo: '' };
+  return Object.assign(new Friends(db, { transport: hub.exact(id), ...more }), { me: idOf(db.keys) });
+}
+Fake.prototype.exact = function (id) { const c = this.client(id), hub = this; return { ...c, publish: (t, m) => { hub.log.push([t, m]); for (const s of hub.subs) if (s.p === t) for (const d of [0, 8]) setTimeout(() => s.fn(t, m), d); } }; };
+test('Freunde: online, offline, neues Foto, Einladung nur für den Freund', async () => {
+  const hub = new Fake(); hub.log = [];
+  const got = [], a = await person(hub, 'a', 'Ali'), b = await person(hub, 'b', 'Ben', { onInvite: (f, m) => got.push([f.name, m.code, m.game]) }), c = await person(hub, 'c', 'Cem');
+  assert.ok(a.meet(b.me, 'Ben', '')); assert.ok(!a.meet(b.me, 'Ben', '')); assert.ok(!a.meet(a.me, 'Ali', '')); assert.ok(!a.meet('quatsch', 'X', ''));
+  await wait(); assert.ok(!a.online(b.me));
+  b.meet(a.me, 'Alt', ''); c.meet(a.me, 'Ali', ''); await wait(120);
+  assert.ok(a.online(b.me) && b.online(a.me)); assert.ok(!c.online(a.me));
+  assert.equal(b.db.friends[0].name, 'Ali'); // alter Name wird aufgefrischt
+  a.db.photo = 'data:image/jpeg;base64,QUJD'; a.all('hi'); await wait(120); assert.equal(b.db.friends[0].photo, a.db.photo);
+  a.send(b.me, 'invite', { code: 'ABC234', game: 'chess' }); await wait(); assert.deepEqual(got, [['Ali', 'ABC234', 'chess']]); // trotz doppelter Zustellung einmal
+  a.send(b.me, 'invite', { code: '<b>', game: 'chess' }); await wait(); assert.equal(got.length, 1);
+  assert.ok(!hub.log.some(([, m]) => new TextDecoder().decode(m).includes('ABC234')));
+  a.all('bye'); await wait(); assert.ok(!b.online(a.me));
+  b.remove(a.me); await wait(); assert.equal(b.list.length, 0); assert.ok(!a.online(b.me));
+});
+test('Raum tauscht Freundes-Karten und Sprünge aus', async () => {
+  const hub = new Fake(), a = Room.host('gravity', 'A', { transport: hub.client('a'), card: 'karte-a' }); await a.ready;
+  const b = Room.join(a.code, 'B', { transport: hub.client('b'), card: 'karte-b' }); await b.ready; await wait(120);
+  assert.deepEqual([a.friendId, b.friendId], ['karte-b', 'karte-a']);
+  const heard = []; b.onTell = x => heard.push(x.n); a.tell({ n: 1, up: true }); await wait(); assert.ok(heard.includes(1));
+  await a.close(); await b.close();
+});
+test('Gravity Run: Strecke ist immer zu schaffen', async () => {
+  const { gravity } = await import('../js/rules/races.js');
+  for (let s = 0; s < 200; s++) gravity.course(s).forEach((o, i, all) => { const n = all[i + 1]; assert.ok(o.w > 0 && (o.hole || o.h > .1)); if (n) assert.ok((n.at - o.at - o.w) / gravity.speed(n.at) > .5); });
+});

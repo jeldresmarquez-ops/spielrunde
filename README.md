@@ -10,3 +10,5 @@
 - Profil und Bilanz: `js/profile.js`. Name, Foto (auf max. 192 px verkleinert) und Ergebnisse liegen nur im localStorage. Das Foto geht bei Online-Partien einmal verschlüsselt an den Gegner (Themen `fh`/`fg`).
 - Spielbildschirm: `.play` in `css/app.css` füllt den ganzen Bildschirm, im Querformat stehen die Spieler links. Zeichenflächen (`stage()` in `js/views/kit.js`) wachsen mit `tall`/`wide` mit. Prüfen im Browser mit `await T.check()`.
 - `sudden` in den Regeln: Wer zuerst scheitert, verliert sofort (Gravity Run).
+- Spielablauf wie bei „2 Player Games“: 3-2-1 vor jeder Runde, Halbkreis „Du bist dran“ am Rand, Hintergrund wechselt mit dem Spieler, großes Wort am Ende (`countIn`, `bubble`, `finale` in `js/app.js`).
+- Freunde (`js/friends.js`): Nach einem Online-Spiel kennen beide den öffentlichen Schlüssel des anderen. Daraus entsteht ein geheimer Kanal für „online“, „offline“ und Einladungen.

@@ -107,6 +107,8 @@ function bare(board) {
   if (rest.length <= 1) return !rest.length || 'bn'.includes(rest[0][0]);
   return rest.every(([p, colour]) => p === 'b' && colour === rest[0][1]);
 }
+const count = (s, side) => [...s.board].filter(p => p !== '.' && (p === p.toUpperCase()) === (side === 0)).length;
+export const tally = (s, side) => `${side ? 'Schwarz' : 'Weiß'}, ${count(s, side)} Figuren`;
 export function result(s) {
   if (!legal(s).length) return inCheck(s) ? { winner: 1 - s.turn, why: 'mate' } : { winner: -1, why: 'stalemate' };
   if (bare(s.board)) return { winner: -1, why: 'material' };

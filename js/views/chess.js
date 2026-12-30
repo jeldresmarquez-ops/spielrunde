@@ -30,9 +30,9 @@ function draw(el, s, { active = false, side, onMove, animate = false, taken = ''
       let shift = '';
       if (moving && s.last && s.last[1] === i) {
         const f = s.last[0], d = side ? -1 : 1;
-        shift = ` class="slide" style="--dx:${(f % 8 - x) * 100 * d}%;--dy:${((f >> 3) - y) * 100 * d}%"`;
+        shift = ` class="slide" style="--dx:${(f % 8 - x) * 108.7 * d}%;--dy:${((f >> 3) - y) * 108.7 * d}%"`;
       }
-      return `<button class="${cls}" data-i="${i}" aria-label="${says}">${n % 8 === 0 ? `<b class="rank">${8 - y}</b>` : ''}${n > 55 ? `<b class="file">${'abcdefgh'[x]}</b>` : ''}${p === '.' ? '' : `<span${shift}>${piece(p.toLowerCase(), isWhite(p) ? 0 : 1)}</span>`}${moving && taken && s.last[1] === i ? `<span class="taken">${piece(taken.toLowerCase(), isWhite(taken) ? 0 : 1)}</span>` : ''}</button>`;
+      return `<button class="${cls}" data-i="${i}" aria-label="${says}">${n % 8 === 0 ? `<b class="rank">${8 - y}</b>` : ''}${n > 55 ? `<b class="file">${'abcdefgh'[x]}</b>` : ''}${p === '.' ? '' : `<span${shift}>${piece(p.toLowerCase(), isWhite(p) ? 0 : 1)}</span>`}${i === danger ? '<u class="sweat"><i></i><i></i><i></i></u>' : ''}${moving && taken && s.last[1] === i ? `<span class="taken">${piece(taken.toLowerCase(), isWhite(taken) ? 0 : 1)}</span>` : ''}</button>`;
     }).join('');
   };
 
@@ -67,7 +67,8 @@ export function chess(el, { side, play }) {
   const box = document.createElement('div'); el.replaceChildren(box);
   return { show: s => draw(box, s, { side }), turn: (s, on) => draw(box, s, { side, active: on, onMove: play }),
     async move(p, m, n) {
-      draw(box, n, { side, animate: true, taken: p.board[n.last[1]] === '.' ? '' : p.board[n.last[1]] });
-      await wait(330); if (inCheck(n)) { nextTo(box, 'thud'); await wait(200); }
+      const taken = p.board[n.last[1]] === '.' ? '' : p.board[n.last[1]];
+      draw(box, n, { side, animate: true, taken });
+      await wait(taken ? 520 : 400); if (inCheck(n)) { nextTo(box, 'thud'); await wait(250); }
     } };
 }

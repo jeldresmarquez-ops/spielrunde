@@ -1,5 +1,5 @@
 // Wettlauf-Spiele. run(seed, punkte => …, endstand => …) startet, stop() bricht ab.
-import { C, clamp, dot, frame, label, nextTo, rect, sprite, stage, touch } from './kit.js';
+import { C, clamp, dot, frame, label, nextTo, rect, SIDE, sprite, stage, touch } from './kit.js';
 import { BOMB, JUICE, NAMES, PICS } from './art.js';
 import { fruit as F, gravity as G, identico as I, math as M } from '../rules/races.js';
 
@@ -55,23 +55,56 @@ export function fruit(el) {
     halt = clock(el, F.time, () => { over = true; done(n); });
   } };
 }
-export function gravity(el) {
-  let st, live = true, tap = null; const key = e => { if (e.code === 'Space') { e.preventDefault(); tap?.(); } };
-  return { stop: () => { live = false; st?.stop(); removeEventListener('keydown', key); }, end: () => { live = false; }, run(seed, score, done) {
-    const list = G.course(seed), TOP = 60, BOT = 400, PX = 34, X = 96, S = 34; let m = 0, y = BOT - S, v = 0, dir = 1, over = 0, told = 0, spin = 0, ghosts = [];
-    // Gerechnet wird in einem 340 hohen Gang; gezeichnet wird er so hoch wie der Bildschirm (sy).
-    const V = q => TOP + (q - TOP) * (st.h - 120 - S) / (BOT - TOP - S);
+// Beide laufen im selben Bild. Wer in ein Loch fällt oder von einem Block aus dem Bild geschoben wird, ist raus.
+export function gravity(el, { side = 0 } = {}) {
+  let st, live = true, tap = null, finish = null; const key = e => { if (e.code === 'Space') { e.preventDefault(); tap?.(); } };
+  return { stop: () => { live = false; st?.stop(); removeEventListener('keydown', key); }, end: won => finish?.(won), run(seed, score, done, link = {}) {
+    const list = G.course(seed), TOP = 60, BOT = 400, PX = 34, X = 110, S = 34, HALL = BOT - TOP - S;
+    // u = Abstand zur Lauffläche in Richtung der Schwerkraft, dir 1 = unten, -1 = oben
+    const runner = (c, dir, home) => ({ c, dir, home, x: home, u: 0, v: 0, on: true, out: 0, spin: dir > 0 ? 0 : Math.PI, trail: [] });
+    const me = runner(SIDE[side], side ? -1 : 1, X), foe = runner(SIDE[1 - side], side ? 1 : -1, X - 28), yOf = r => (r.dir > 0 ? BOT - S - r.u : TOP + r.u);
+    let m = 0, over = false, told = 0, turns = 0, heard = 0;
+    // Gerechnet wird in einem 340 hohen Gang; gezeichnet wird er so hoch wie der Bildschirm.
+    const V = q => TOP + (q - TOP) * (st.h - 120 - S) / HALL, spot = r => [r.x + S / 2, V(yOf(r)) + S / 2];
+    const flip = r => { r.dir = -r.dir; r.u = HALL - r.u; r.v = 0; r.on = false; const [x, y] = spot(r); st.burst(x, y - r.dir * S / 2, '#7fd0c4', 5, 60); };
+    const step = (r, d, safe) => {
+      const was = r.u; let ground = 0, push = null; r.v += 3300 * d; r.u -= r.v * d;
+      for (const o of list) {
+        const a = X + (o.at - m) * PX, b = a + o.w * PX, mine = o.up === r.dir < 0; if (a > r.x + S || b < r.x) continue;
+        if (o.hole) { const c = r.x + S / 2; if (mine && c > a && c < b && !safe) ground = -1e4; continue; }
+        const h = o.h * (BOT - TOP), low = mine ? h : HALL + S - h; // Oberkante des Blocks in u
+        if (mine ? r.u < low : r.u + S > low) { if (mine && was >= low - 7) ground = Math.max(ground, low); else push = a - S; }
+      }
+      r.on = r.u <= ground; if (r.on) { r.u = ground; r.v = 0; }
+      if (push !== null) r.x = Math.min(r.x, push); else if (r.x < r.home) r.x = Math.min(r.home, r.x + 50 * d);
+      if (safe) r.x = Math.max(r.x, 30); return r.u < -S * .7 || r.x < -S * .6;
+    };
+    const lose = r => { r.out = 1; const [x, y] = spot(r); st.burst(Math.max(10, x), y, r.c, 40, 330); };
+    // Der Bot wechselt rechtzeitig die Seite – bis zu seiner Strecke, danach passt er nicht mehr auf.
+    const pilot = () => { if (!foe.on || m > link.goal) return; const reach = G.speed(m) * PX * .34; if (list.some(o => { const a = X + (o.at - m) * PX; return o.up === foe.dir < 0 && a > foe.x && a < foe.x + S + reach; })) flip(foe); };
     st = stage(el, 480, 460, (ctx, t, dt, B) => {
       const W = B.x1, top = TOP, bot = st.h - 60, tall = bot - top;
-      if (!over && live) for (let sub = 0; sub < 3; sub++) { const d = dt / 3; m += G.speed(m) * d; v += dir * 3300 * d; y += v * d; if (y > BOT - S) { y = BOT - S; v = 0; } if (y < TOP) { y = TOP; v = 0; } for (const o of list) { const a = X + (o.at - m) * PX, w = o.w * PX, h = o.h * (BOT - TOP); if (a > X + S - 5 || a + w < X + 5) continue; const oy = o.up ? TOP : BOT - h; if (y + S - 4 > oy && y + 4 < oy + h) { over = t; st.burst(X + 17, V(y) + 17, C.yellow, 40, 330); break; } } if (over) break; }
-      ctx.fillStyle = '#142c44'; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.save(); const L = B.w + 40; for (let i = 0; i < 40; i++) dot(ctx, B.x0 + ((i * 83 - m * (6 + i % 3 * 5)) % L + L) % L - 20, top + 20 + (i * 47.300) % (tall - 40), 1.5 + i % 3, '#ffffff3a');
-      ctx.fillStyle = '#7fd0c4'; ctx.fillRect(B.x0, top - 14, B.w, 14); ctx.fillRect(B.x0, bot, B.w, 14); ctx.fillStyle = '#4e9d92'; for (let x = B.x0 - 34 - (m * PX) % 34; x < W; x += 34) { ctx.fillRect(x, top - 14, 16, 14); ctx.fillRect(x, bot, 16, 14); }
-      for (const o of list) { const a = X + (o.at - m) * PX, w = o.w * PX, h = o.up ? V(TOP + o.h * (BOT - TOP) - 4) - top + 4 : bot - (V(BOT - o.h * (BOT - TOP) + 4 - S) + S - 4); if (a > W || a + w < B.x0) continue; rect(ctx, a, o.up ? top - 6 : bot - h, w, h + 6, 8, C.red, '#b93322', 4); }
-      spin += ((dir > 0 ? 0 : Math.PI) - spin) * Math.min(1, dt * 14); ghosts.push(y); if (ghosts.length > 8) ghosts.shift();
-      if (!over) { ghosts.forEach((g, i) => { ctx.globalAlpha = i / 24; rect(ctx, X - (8 - i) * 7, V(g), S, S, 9, C.yellow); }); ctx.globalAlpha = 1; ctx.save(); ctx.translate(X + S / 2, V(y) + S / 2); ctx.rotate(spin); rect(ctx, -17, -17, S, S, 9, C.yellow, '#d39d12', 3); dot(ctx, 5, -4, 5, '#fff'); dot(ctx, 7, -4, 2.5, C.ink); const l = v ? 0 : Math.sin(m * 3) * 6; ctx.strokeStyle = '#d39d12'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-6, 17); ctx.lineTo(-6 + l, 23); ctx.moveTo(6, 17); ctx.lineTo(6 - l, 23); ctx.stroke(); ctx.restore(); }
-      ctx.restore(); label(ctx, `${Math.floor(m)} m`, st.w / 2, 26, 32, '#fff', true); if (m < 16 && !over) label(ctx, 'Tippen dreht die Schwerkraft um', st.w / 2, st.h - 24, 22, C.text, true);
+      if (!over && live) for (let sub = 0; sub < 3 && !over; sub++) {
+        const d = dt / 3; m += G.speed(m) * d;
+        if (link.bot && !foe.out) { pilot(); if (step(foe, d, false)) { lose(foe); link.fell(Math.floor(m)); if (!live) break; } } else if (!foe.out) step(foe, d, true);
+        if (step(me, d, false)) { over = true; lose(me); }
+      }
+      ctx.fillStyle = '#142c44'; ctx.fillRect(B.x0, B.y0, B.w, B.h); const L = B.w + 40; for (let i = 0; i < 40; i++) dot(ctx, B.x0 + ((i * 83 - m * (6 + i % 3 * 5)) % L + L) % L - 20, top + 20 + (i * 47.300) % (tall - 40), 1.5 + i % 3, '#ffffff3a');
+      ctx.fillStyle = '#7fd0c4'; ctx.fillRect(B.x0, top - 20, B.w, 20); ctx.fillRect(B.x0, bot, B.w, 20); ctx.fillStyle = '#4e9d92'; for (let x = B.x0 - 34 - (m * PX) % 34; x < W; x += 34) { ctx.fillRect(x, top - 20, 16, 20); ctx.fillRect(x, bot, 16, 20); }
+      for (const o of list) { const a = X + (o.at - m) * PX, w = o.w * PX; if (a > W || a + w < B.x0) continue;
+        if (o.hole) { ctx.fillStyle = '#0a1826'; ctx.fillRect(a, o.up ? top - 21 : bot - 1, w, 22); ctx.fillStyle = '#e8fffb'; for (const x of [a - 4, a + w]) ctx.fillRect(x, o.up ? top - 20 : bot, 4, 20); continue; }
+        const h = o.h * (BOT - TOP), edge = o.up ? V(TOP + h) : V(BOT - S - h) + S; rect(ctx, a, o.up ? top - 6 : edge, w, (o.up ? edge - top : bot - edge) + 6, 8, '#b5673a', '#7a3f20', 4); }
+      for (const r of [foe, me]) {
+        if (r.out) continue; const [x, y] = spot(r); r.trail.push(y); if (r.trail.length > 8) r.trail.shift(); r.spin += ((r.dir > 0 ? 0 : Math.PI) - r.spin) * Math.min(1, dt * 14);
+        r.trail.forEach((g, i) => { ctx.globalAlpha = i / 24; rect(ctx, x - 17 - (8 - i) * 7, g - 17, S, S, 9, r.c); }); ctx.globalAlpha = r === me ? 1 : .8;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(r.spin); ctx.scale(r.dir > 0 ? 1 : -1, 1); const l = r.on ? Math.sin(m * 3 + (r === me ? 0 : 1)) * 6 : 0; ctx.strokeStyle = '#0007'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-6, 15); ctx.lineTo(-6 + l, 21); ctx.moveTo(6, 15); ctx.lineTo(6 - l, 21); ctx.stroke(); rect(ctx, -17, -17, S, S, 9, r.c, r === me ? '#fff' : '#0005', 3); dot(ctx, 5, -4, 5, '#fff'); dot(ctx, 7, -4, 2.5, C.ink); ctx.restore(); ctx.globalAlpha = 1;
+      }
+      label(ctx, `${Math.floor(m)} m`, st.w / 2, 22, 30, '#fff', true); if (m < 16 && !over) label(ctx, 'Tippen dreht die Schwerkraft um', st.w / 2, st.h - 18, 22, C.text, true);
       const z = Math.floor(m); if (z !== told && !over) { told = z; score(z); } if (over && live) { live = false; done(Math.floor(m)); }
     }, { tall: 2.200, wide: 1.500 });
-    tap = () => { if (!over && !v) { dir = -dir; st.burst(X + 17, dir > 0 ? V(y) : V(y) + S, '#7fd0c4', 5, 60); } }; touch(st, { down: tap }); addEventListener('keydown', key);
+    // Der andere ist zuerst gescheitert.
+    finish = won => { if (won && !foe.out && live) lose(foe); live = false; };
+    link.hear?.(x => { if (Number.isInteger(x.n) && x.n > heard && !foe.out) { heard = x.n; if (foe.dir !== (x.up ? -1 : 1)) flip(foe); } });
+    tap = () => { if (!over && live && me.on) { flip(me); link.tell?.({ n: ++turns, up: me.dir < 0 }); } }; touch(st, { down: tap }); addEventListener('keydown', key);
   } };
 }

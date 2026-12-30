@@ -137,3 +137,9 @@ export function sprite(ctx, svg, x, y, size, turn = 0) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.drawImage(i, -size / 2, -size / 2, size, size); ctx.restore();
 }
 export const nextTo = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+// Strich durch die Gewinnreihe
+export function strike(board, a, b) {
+  if (board.querySelector('.strike')) return;
+  const m = e => [e.offsetLeft + e.offsetWidth / 2, e.offsetTop + e.offsetHeight / 2], [x1, y1] = m(a), [x2, y2] = m(b), l = Math.hypot(x2 - x1, y2 - y1) || 1, k = a.offsetWidth * .22 / l;
+  board.insertAdjacentHTML('beforeend', `<svg class="strike" viewBox="0 0 ${board.clientWidth} ${board.clientHeight}"><path pathLength="1" d="M${x1 - (x2 - x1) * k} ${y1 - (y2 - y1) * k}L${x2 + (x2 - x1) * k} ${y2 + (y2 - y1) * k}"/></svg>`);
+}

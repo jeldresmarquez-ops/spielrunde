@@ -1,5 +1,5 @@
 // Brettspiele aus HTML-Elementen: Tic Tac Toe, Memory, Mancala, Mensch ärgere dich nicht
-import { nextTo, wait } from './kit.js';
+import { nextTo, strike, wait } from './kit.js';
 import { winLine } from '../rules/ttt.js';
 import { GOAL, HOME, options, spot, TRACK } from '../rules/ludo.js';
 import { NAMES, PICS } from './art.js';
@@ -13,21 +13,31 @@ export function ttt(el, { play }) {
     if (c.dataset.v !== String(s.cells[i])) { c.dataset.v = s.cells[i]; c.innerHTML = s.cells[i] < 0 ? '' : mark(s.cells[i]); }
     c.classList.toggle('win', l.includes(i)); c.setAttribute('aria-label', `Feld ${i + 1}: ${['leer', 'Kreuz', 'Kreis'][s.cells[i] + 1]}`);
   }); };
-  return { show, move: async (p, m, n) => { show(n); await wait(420); }, turn: (s, on) => cells.forEach((c, i) => { c.disabled = !on || s.cells[i] >= 0; }) };
+  return { show, move: async (p, m, n) => { show(n); await wait(420); const w = winLine(n); if (w) { strike(el.firstChild, cells[w[0]], cells[w[2]]); await wait(600); } }, turn: (s, on) => cells.forEach((c, i) => { c.disabled = !on || s.cells[i] >= 0; }) };
 }
 
-export function memory(el, { play }) {
-  el.innerHTML = `<div class="board mem">${Array.from({ length: 20 }, (_, i) => `<button class="card" style="--i:${i}"><span class="flip"><i class="bk"></i><i class="fr"></i></span></button>`).join('')}</div>`;
+export function memory(el, { side, play }) {
+  el.innerHTML = `<div class="board mem">${Array.from({ length: 20 }, (_, i) => `<button class="card" style="--i:${i};--t:${(i * 37) % 9 - 4}deg"><span class="flip"><i class="bk"></i><i class="fr"></i></span></button>`).join('')}</div>`;
   const cards = [...el.querySelectorAll('.card')];
   cards.forEach((c, i) => { c.onclick = () => play(i); });
   const face = (s, i, up) => { const c = cards[i]; if (up) c.querySelector('.fr').innerHTML = PICS[s.cards[i]]; c.classList.toggle('up', up); c.setAttribute('aria-label', up ? NAMES[s.cards[i]] : `Karte ${i + 1}, verdeckt`); };
-  const show = s => cards.forEach((c, i) => { face(s, i, s.owner[i] >= 0 || i === s.open); c.dataset.o = s.owner[i]; });
+  const show = s => cards.forEach((c, i) => { face(s, i, s.owner[i] >= 0 || i === s.open); c.classList.toggle('away', s.owner[i] >= 0); });
+  // Paar gefunden: Beide Karten werden groß, treffen sich in der Mitte und fliegen zum Spieler.
+  const win = async (pair, me) => {
+    const box = el.firstChild.getBoundingClientRect();
+    const runs = pair.map((i, k) => {
+      const c = cards[i], r = c.getBoundingClientRect(), dx = box.left + box.width / 2 - r.left - r.width / 2 + (k ? .42 : -.42) * r.width * 1.5, dy = box.top + box.height / 2 - r.top - r.height / 2, t = k ? 8 : -8;
+      c.style.zIndex = 5;
+      return c.animate([{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px) scale(1.6) rotate(${t}deg)`, offset: .3, easing: 'ease-out' }, { transform: `translate(${dx}px,${dy}px) scale(1.7) rotate(${-t / 2}deg)`, offset: .65, easing: 'ease-in' }, { transform: `translate(${dx}px,${dy + (me ? 1 : -1) * box.height * .7}px) scale(.4)`, opacity: 0 }], { duration: 1150, fill: 'forwards' });
+    });
+    await wait(1150); for (const i of pair) { cards[i].classList.add('away'); cards[i].style.zIndex = ''; } runs.forEach(r => r.cancel());
+  };
   return { show, turn: (s, on) => cards.forEach((c, i) => { c.disabled = !on || s.owner[i] >= 0 || i === s.open; }),
     async move(p, m, n) {
       face(n, m, true); await wait(480);
       if (!n.last) return;
       const [a, b] = n.last;
-      if (n.owner[m] >= 0) { for (const i of [a, b]) nextTo(cards[i], 'yes'); await wait(500); } else { await wait(650); for (const i of [a, b]) nextTo(cards[i], 'no'); await wait(420); }
+      if (n.owner[m] >= 0) { await win([a, b], n.owner[m] === side); } else { await wait(650); for (const i of [a, b]) nextTo(cards[i], 'no'); await wait(420); }
       show(n); await wait(250);
     } };
 }

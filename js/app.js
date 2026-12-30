@@ -3,9 +3,10 @@ import { BotRoom, LEVELS, Room, cleanCode, CODE_LENGTH } from './room.js';
 import { GAMES, VIEWS } from './games.js';
 import { RULES } from './rules/index.js';
 import { nextTo, wait } from './views/kit.js';
+import { Friends, newKeys } from './friends.js';
 import { avatar, esc, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v2.2.0'; // muss zu sw.js passen
+const VERSION = 'sr-v2.3.0'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -16,7 +17,7 @@ const ICON = {
   next: line('M9 5l7 7-7 7'), share: line('M12 15V4M8 7.500 12 4l4 3.500M6 12v7h12v-7'),
 };
 
-let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [] };
+let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [], keys: null, friends: [] };
 try { const old = JSON.parse(localStorage.getItem(KEY)) || {}; for (const k in db) if (old[k] !== undefined && old[k] !== null) db[k] = old[k]; } catch { /* erster Start */ }
 const app = $('#app');
 let open = null, screen = 'home', table = null, drawn = '';
@@ -28,10 +29,11 @@ function save() {
 }
 function changed(room) {
   if (open !== room) return;
-  save(); paintRoom();
+  save(); befriend(room); tellBusy(); paintRoom();
 }
 
 // ---------- Kleine Helfer ----------
+const put = (el, html) => { if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; return true; } return false; };
 function toast(msg) {
   const t = document.createElement('div');
   t.className = 'toast'; t.textContent = msg; t.setAttribute('role', 'status');
@@ -59,9 +61,11 @@ function home() {
   screen = 'home'; open = null; drawn = ''; table?.destroy(); table = null;
   app.innerHTML = `<div class="screen">
     <header class="top"><h1>${[...'Spielrunde'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</h1><nav><button class="round" data-stats aria-label="Bilanz">${ICON.trophy}</button><button class="round me" data-profile aria-label="Mein Profil">${avatar(db.name, db.photo)}</button></nav></header>
+    <section id="friends" aria-label="Freunde"></section>
     <button class="btn join" data-join>Code eingeben</button>
     <section class="games">${GAMES.map((g, i) => `<button class="game" data-game="${g.id}" style="--i:${i};--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.name}</b></button>`).join('')}</section></div>`;
   $('h1').setAttribute('aria-label', 'Spielrunde');
+  startFriends(); paintFriends();
   app.querySelectorAll('[data-game]').forEach(b => { b.onclick = () => gameSheet(GAMES.find(g => g.id === b.dataset.game)); });
   $('[data-join]').onclick = joinSheet;
   $('[data-stats]').onclick = stats;
@@ -76,7 +80,7 @@ function gameSheet(g) {
   $('[data-online]', d).onclick = () => { if (!navigator.onLine) return toast('Dafür brauchst du Internet. Gegen den Bot geht es auch ohne.'); d.close(); show(Room.host(g.id, db.name, opts())); };
 }
 
-const opts = () => ({ onChange: changed, photo: db.photo });
+const opts = () => ({ onChange: changed, photo: db.photo, card: friends?.id || '' });
 
 // ---------- Installieren ----------
 const installed = () => navigator.standalone === true || ['standalone', 'fullscreen'].some(m => matchMedia(`(display-mode:${m})`).matches);
@@ -118,7 +122,7 @@ function wireProfile(el, done) {
     e.preventDefault();
     const n = name.value.trim();
     if (!n) { err.textContent = 'Schreib bitte deinen Namen auf.'; name.focus(); return; }
-    Object.assign(db, { name: n, photo, joined: true }); save(); done();
+    Object.assign(db, { name: n, photo, joined: true }); save(); friends?.all('hi'); done();
   };
   paint();
 }
@@ -157,27 +161,122 @@ function joinSheet() {
     <input class="code" name="c" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Code" placeholder="ABC234">
     <p class="err" role="alert"></p><button class="btn">Mitspielen</button><button type="button" class="btn quiet" data-close>Abbrechen</button></form>`);
   const input = $('input', d), err = $('.err', d), btn = $('.btn', d);
-  let trying = null, timer = 0;
-  const stop = msg => { clearTimeout(timer); trying?.close(); trying = null; btn.disabled = false; btn.textContent = 'Mitspielen'; if (msg) err.textContent = msg; };
+  let halt = null;
+  const stop = msg => { halt?.(); halt = null; btn.disabled = false; btn.textContent = 'Mitspielen'; if (msg) err.textContent = msg; };
   input.oninput = () => { err.textContent = ''; input.value = cleanCode(input.value); };
   input.focus();
   d.addEventListener('close', () => stop());
   $('form', d).onsubmit = e => {
     e.preventDefault();
-    if (trying) return;
+    if (halt) return;
     const code = cleanCode(input.value);
     if (code.length < CODE_LENGTH) { err.textContent = `Der Code hat ${CODE_LENGTH} Zeichen.`; return; }
     btn.disabled = true; btn.textContent = 'Suche Spiel'; err.textContent = '';
-    trying = Room.join(code, db.name, { ...opts(), onChange: r => {
-      if (trying !== r) return changed(r);
-      if (r.error) return stop(errorText(r));
-      if (!r.theirs) return;
-      trying = null; clearTimeout(timer);
-      d.close(); show(r);
-    } });
-    timer = setTimeout(() => stop(net.online ? 'Kein Spiel mit diesem Code gefunden. Vergleiche ihn noch einmal.' : 'Keine Internetverbindung.'), 12000);
+    halt = joinRoom(code, r => { halt = null; d.close(); show(r); }, bad => stop(bad || (net.online ? 'Kein Spiel mit diesem Code gefunden. Vergleiche ihn noch einmal.' : 'Keine Internetverbindung.')));
   };
 }
+// Sucht das Spiel zu einem Code. Gibt eine Funktion zum Abbrechen zurück.
+function joinRoom(code, ok, fail) {
+  let trying = null, timer = 0;
+  const stop = () => { clearTimeout(timer); trying?.close(); trying = null; };
+  trying = Room.join(code, db.name, { ...opts(), onChange: r => {
+    if (trying !== r) return changed(r);
+    if (r.error) { stop(); return fail(errorText(r)); }
+    if (!r.theirs) return;
+    trying = null; clearTimeout(timer); ok(r); befriend(r);
+  } });
+  timer = setTimeout(() => { stop(); fail(''); }, 12000);
+  return stop;
+}
+
+// ---------- Freunde ----------
+let friends = null, asked = null, banner = null, refused = '', joining = '';
+let wasBusy = false;
+function tellBusy() { const b = !!running(); if (b !== wasBusy) { wasBusy = b; friends?.all('on'); } }
+const awake = () => document.visibilityState === 'visible';
+async function startFriends() {
+  if (friends || !crypto.subtle) return;
+  friends = new Friends(db, { save, awake, onChange: paintFriends, onInvite, onAnswer, busy: () => !!running() });
+  if (!db.keys) { try { db.keys = await newKeys(); } catch { friends = null; return; } save(); }
+  friends.start(); paintFriends();
+}
+// Nach dem ersten gemeinsamen Online-Spiel steht der andere automatisch in der Liste.
+function befriend(r) { if (!r.bot && r.theirs && r.friendId && friends?.meet(r.friendId, r.theirs.name, r.face)) toast(`${r.theirs.name} ist jetzt in deiner Freundesliste`); }
+const lampText = f => (f.online ? (f.busy ? 'Spielt gerade' : 'Online') : 'Offline');
+let allFriends = false;
+function paintFriends() {
+  const el = $('#friends'); if (!el) return;
+  const list = friends?.list || [], lobby = screen === 'room', max = allFriends ? 99 : 4;
+  put(el, !list.length ? (lobby ? '' : '<h2>Freunde</h2><p class="hint">Spiel einmal online mit jemandem. Danach steht er hier, und du lädst ihn mit einem Knopf ein.</p>')
+    : `<h2>Freunde</h2><ul class="friends">${list.slice(0, max).map(f => { const out = asked?.id === f.id; return `<li class="${f.online ? 'on' : 'off'}" data-f="${f.id}"><button class="fwho" data-look>${avatar(f.name, f.photo)}<span><b>${esc(f.name)}</b><small><i class="lamp"></i>${lampText(f)}</small></span></button><button class="btn mini" data-ask ${f.online && !out ? '' : 'disabled'}>${out ? 'Eingeladen' : 'Einladen'}</button></li>`; }).join('')}</ul>${list.length > max ? `<button class="link" data-more>Alle ${list.length} Freunde anzeigen</button>` : ''}`);
+  el.onclick = e => {
+    if (e.target.closest('[data-more]')) { allFriends = true; return paintFriends(); }
+    const f = friends?.list.find(x => x.id === e.target.closest('[data-f]')?.dataset.f); if (!f) return;
+    if (e.target.closest('[data-look]')) return friendSheet(f);
+    if (e.target.closest('[data-ask]')) { if (open && screen === 'room') invite(f, open); else pickSheet(f); }
+  };
+}
+function friendSheet(f) {
+  const d = sheet(`<div class="fcard ${f.online ? 'on' : 'off'}">${avatar(f.name, f.photo)}<h2>${esc(f.name)}</h2><p><i class="lamp"></i>${lampText(f)}</p></div>
+    ${f.online ? '<button class="btn" data-go>Zum Spiel einladen</button>' : ''}<button class="btn quiet" data-del>Aus der Freundesliste entfernen</button><button class="btn quiet" data-close>Zurück</button>`);
+  if ($('[data-go]', d)) $('[data-go]', d).onclick = () => { d.close(); if (open && screen === 'room') invite(f, open); else pickSheet(f); };
+  $('[data-del]', d).onclick = () => confirmSheet(`${esc(f.name)} entfernen?`, 'Wenn ihr wieder zusammen spielt, steht er automatisch wieder in der Liste.', 'Entfernen', () => friends.remove(f.id));
+}
+function pickSheet(f) {
+  const d = sheet(`<h2>Was wollt ihr spielen?</h2><div class="picks">${GAMES.map(g => `<button data-g="${g.id}" style="--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.name}</b></button>`).join('')}</div><button class="btn quiet" data-close>Abbrechen</button>`);
+  d.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => { d.close(); const r = Room.host(b.dataset.g, db.name, opts()); show(r); invite(f, r); }; });
+}
+// Die Einladung wird wiederholt, bis der Freund da ist, falls eine Nachricht verloren geht.
+function invite(f, room) {
+  stopInvite();
+  const send = () => { if (open !== room || room.theirs || room.gone) return stopInvite(); friends.send(f.id, 'invite', { code: room.code, game: room.game }); };
+  asked = { id: f.id, name: f.name, room, timer: setInterval(send, 4000) };
+  send(); drawn = ''; paintRoom();
+}
+function stopInvite() {
+  if (!asked) return;
+  const a = asked; asked = null; clearInterval(a.timer);
+  if (!a.room.theirs) friends.send(a.id, 'cancel');
+}
+function onAnswer(f, m) {
+  if (m.k === 'cancel') { if (banner?.id === f.id) hideBanner(); return; }
+  if (asked?.id !== f.id || asked.room.theirs) return;
+  clearInterval(asked.timer); asked = null;
+  toast(m.k === 'busy' ? `${f.name} spielt gerade` : `${f.name} hat gerade keine Zeit`);
+  if (open) { drawn = ''; paintRoom(); }
+}
+function hideBanner() { clearTimeout(banner?.timer); banner?.el.remove(); banner = null; }
+function onInvite(f, m) {
+  const g = GAMES.find(x => x.id === m.game);
+  if (!g || m.code === refused || m.code === joining || open?.code === m.code) return;
+  if (running()) return friends.send(f.id, 'busy');
+  if (banner && banner.code !== m.code && banner.id !== f.id) return;
+  const same = banner?.code === m.code && banner.el.isConnected;
+  if (!same) {
+    hideBanner();
+    const el = document.createElement('div'); el.className = 'invite'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', 'Einladung');
+    el.innerHTML = `<div>${avatar(f.name, f.photo)}<p><b>${esc(f.name)}</b>lädt dich ein: ${g.name}</p><span class="pic">${g.pic}</span></div><div><button class="btn quiet" data-no>Ablehnen</button><button class="btn" data-yes>Mitspielen</button></div>`;
+    ($('dialog') || document.body).append(el); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(120);
+    banner = { id: f.id, code: m.code, el };
+    $('[data-no]', el).onclick = e => { e.stopPropagation(); refused = m.code; hideBanner(); friends.send(f.id, 'no'); };
+    $('[data-yes]', el).onclick = e => { e.stopPropagation(); hideBanner(); accept(f, m.code); };
+  }
+  clearTimeout(banner.timer); banner.timer = setTimeout(hideBanner, 14000);
+}
+function accept(f, code) {
+  if (!db.joined) return;
+  joining = code;
+  let halt = null;
+  const d = sheet(`<h2>Ich verbinde dich mit ${esc(f.name)}</h2><p class="pulse">Einen Moment bitte</p><button class="btn quiet" data-close>Abbrechen</button>`);
+  d.addEventListener('close', () => { joining = ''; halt?.(); });
+  halt = joinRoom(code, r => {
+    halt = null; d.close();
+    if (open) { const o = open; stopInvite(); open = null; o.close({ erase: true }); }
+    show(r);
+  }, bad => { halt = null; d.close(); toast(bad || 'Das Spiel gibt es nicht mehr'); });
+}
+document.addEventListener('visibilitychange', () => friends?.all(awake() ? 'hi' : 'bye'));
+addEventListener('pagehide', () => friends?.all('bye'));
 
 // ---------- Spiel ----------
 const errorText = r => (r.error === 'full' ? 'Bei diesem Spiel sind schon zwei Spieler dabei.' : 'Ihr habt verschiedene App-Versionen. Sucht beide in den Einstellungen nach Updates.');
@@ -196,8 +295,9 @@ function show(room) {
 }
 const running = () => open && !open.bot && !open.gone && open.theirs && !open.view().result;
 function leave() {
+  stopInvite();
   const r = open; open = null; save();
-  r?.close({ erase: true });
+  r?.close({ erase: true }); tellBusy();
   if (history.state?.room) { quiet = true; history.back(); }
   home();
 }
@@ -215,14 +315,21 @@ addEventListener('popstate', () => {
 class Table {
   constructor(room, el) {
     const v = room.view();
-    Object.assign(this, { room, el, round: v.round, side: v.side, race: v.race, shown: v.moves.length, busy: false, live: true, key: '' });
+    Object.assign(this, { room, el, round: v.round, side: v.side, race: v.race, shown: v.moves.length, hold: !v.race && !v.moves.length && !v.result, said: -1, busy: false, live: true, key: '' });
     this.view = VIEWS[room.game](el, { side: v.side, play: m => room.play(m) });
     if (!v.race) this.view.show(v.state);
+    if (this.hold) this.intro();
+  }
+  // Vor jeder Runde: 3, 2, 1
+  async intro() {
+    await wait(this.round === 1 ? 1350 : 350);
+    if (this.live) await countIn(this.el, 480, () => this.live);
+    this.hold = false; if (this.live) paintRoom();
   }
   get state() { return this.room.states[Math.min(this.shown, this.room.states.length - 1)]; }
   get settled() { return !this.busy && this.shown >= this.room.mine.moves.length; }
   async sync() {
-    if (this.busy || !this.live || this.race) return;
+    if (this.busy || !this.live || this.race || this.hold) return;
     const { room, view } = this, rules = RULES[room.game];
     if (this.shown < room.mine.moves.length) {
       this.busy = true; this.key = '';
@@ -247,13 +354,28 @@ class Table {
     const { room } = this, v = room.view();
     if (this.begun || !v.run?.ready || v.run.done || !v.theirRun?.ready) return;
     this.begun = true;
-    this.el.innerHTML = '<div class="count"></div>';
-    for (const n of ['3', '2', '1', 'Los!']) { const c = $('.count', this.el); if (!this.live || !c) return; c.textContent = n; nextTo(c, 'in'); await wait(n === 'Los!' ? 500 : 800); }
+    this.el.innerHTML = '';
+    await countIn(this.el, 750, () => this.live);
     if (!this.live || room.view().result) return;
     room.report(0); room.beginRun?.();
-    this.view.run(room.seed(), n => room.report(n), n => room.report(n, true));
+    this.view.run(room.seed(), n => room.report(n), n => room.report(n, true), { bot: !!room.bot, goal: room.goal?.score, fell: m => room.botOut(m), tell: x => room.tell(x), hear: f => { room.onTell = f; } });
   }
   destroy() { this.live = false; (this.view.destroy || this.view.stop)?.(); }
+}
+
+async function countIn(el, ms, live) {
+  const c = document.createElement('div'); c.className = 'cover'; c.innerHTML = '<b></b>'; el.append(c);
+  for (const n of ['3', '2', '1']) { if (!live()) break; c.firstChild.textContent = n; nextTo(c.firstChild, 'in'); await wait(ms); }
+  c.remove();
+}
+// Halbkreis am Rand: unten bin ich dran, oben der andere
+function bubble(mine, name) {
+  $('.bubble')?.remove();
+  const b = document.createElement('div'); b.className = 'bubble ' + (mine ? 'mine' : 'foe'); b.setAttribute('aria-hidden', 'true'); b.innerHTML = `<span>${mine ? 'Du bist dran' : `${name} ist dran`}</span>`;
+  $('.table').append(b); setTimeout(() => b.remove(), 1150);
+}
+function finale(el, text, kind) {
+  const c = document.createElement('div'); c.className = 'cover end ' + kind; c.innerHTML = `<b class="in">${text}</b>`; el.append(c); setTimeout(() => c.remove(), 1900);
 }
 
 function player(r, v, g, p) {
@@ -263,7 +385,6 @@ function player(r, v, g, p) {
   const away = !me && !r.bot && !r.opponentHere ? '<em>nicht da</em>' : '';
   return `${avatar(me ? r.mine.name : r.theirs.name, me ? db.photo : r.face, g.chips[side], !me && r.bot)}<span class="tx"><b>${esc(me ? r.mine.name : r.bot ? `Bot (${LEVELS[r.level]})` : r.theirs.name)}</b><small>${note}</small>${away}</span>`;
 }
-const put = (el, html) => { if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; return true; } return false; };
 function paintHud() {
   const r = open; if (!r || !table || !$('#them')) return;
   const v = r.view(), g = GAMES.find(x => x.id === r.game), done = v.result && (table.settled || v.result.why === 'resign');
@@ -272,15 +393,18 @@ function paintHud() {
     const el = $(id); put($('.pl', el), player(r, v, g, p)); el.classList.toggle('turn', turn === p);
     const wins = done ? v.score[p] : r.mine.score[p]; if (put($('strong', el), String(wins)) && wins) nextTo($('strong', el), 'bump');
   }
-  const name = esc(r.bot ? 'Der Bot' : r.theirs.name);
+  const name = esc(r.bot ? 'Der Bot' : r.theirs.name), rally = r.game === 'pong' && table.state.ball;
+  $('.table').classList.toggle('t-me', turn === r.role && !table.hold); $('.table').classList.toggle('t-foe', turn === 1 - r.role && !table.hold);
+  if (turn >= 0 && !table.hold && !rally && turn !== table.said) { table.said = turn; bubble(turn === r.role, name); }
   let text = '';
   if (r.error) text = errorText(r);
   else if (done) text = resultText(r, v).map(esc).join('<small>') + '</small>';
   else if (r.gone) text = `${name} hat das Spiel verlassen`;
   else if (!r.bot && !net.online) text = 'Keine Verbindung<small>Einen Moment bitte.</small>';
   else if (v.race) text = !v.run ? g.how : v.run.done ? `Fertig!<small>${name} spielt noch</small>` : !v.theirRun ? `Warte auf ${name}` : '';
+  else if (table.hold) text = '';
   else if (v.drawOffered) text = `${name} bietet Unentschieden an`;
-  else if ((table.busy && turn === r.role) || (r.game === 'pong' && table.state.ball)) text = ''; // beim Ballwechsel kein Text
+  else if ((table.busy && turn === r.role) || rally) text = ''; // beim Ballwechsel kein Text
   else text = turn === r.role ? 'Du bist dran' : r.bot ? '<span class="dots">Der Bot überlegt<i></i><i></i><i></i></span>' : `${name} ist dran${v.drawAsked ? '<small>Unentschieden angeboten</small>' : ''}`;
   const status = $('#status');
   if (put(status, text)) nextTo(status, 'in');
@@ -290,6 +414,7 @@ function paintHud() {
     table.party = true;
     const end = v.result.winner < 0 ? 'd' : won ? 'w' : 'l';
     if (record(db, { id: `${r.code}:${r.mine.round}`, game: r.game, end, foe: r.bot ? `Bot (${LEVELS[r.level]})` : r.theirs.name })) save();
+    finale(table.el, v.result.why === 'mate' ? 'Schachmatt!' : v.result.winner < 0 ? 'Gleichstand' : won ? 'Triumph!' : 'Rückschlag', won ? 'won' : '');
     $('.table').classList.add(won ? 'winner' : v.result.winner < 0 ? 'even' : 'loser'); }
   const acts = r.gone ? '<button class="btn" data-a="home">Zur Startseite</button>'
     : done ? (v.nextAsked ? `<p class="pulse">Warte auf ${name}</p>` : `<button class="btn" data-a="next">${r.bot ? 'Nochmal' : v.nextOffered ? 'Revanche annehmen' : 'Revanche'}</button>`)
@@ -297,7 +422,7 @@ function paintHud() {
         : v.drawOffered ? '<button class="btn" data-a="draw">Annehmen</button>' : '';
   const tools = done || r.gone || v.race ? '' : (r.game === 'chess' && !r.bot && !v.drawAsked && !v.drawOffered ? `<button class="round" data-a="ask" aria-label="Unentschieden anbieten">${ICON.half}</button>` : '') + `<button class="round" data-a="resign" aria-label="Aufgeben">${ICON.flag}</button>`;
   put($('#actions'), acts); put($('#tools'), tools); $('.table').classList.toggle('big', !!acts || /<small>/.test(text));
-  if (v.race && v.result) table.view.end?.();
+  if (v.race && v.result) table.view.end?.(v.result.winner === r.role);
   $('.table').onclick = e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'next') r.nextRound(); if (a === 'draw') r.offerDraw(); if (a === 'ready') r.ready4run(); if (a === 'home') leave();
@@ -310,9 +435,11 @@ function paintRoom() {
   if (v.waiting) {
     if (drawn !== 'wait') {
       app.innerHTML = `<div class="screen">${head}<section class="lobby"><p>Sag deinem Freund diesen Code:</p><div class="bigcode" aria-label="${r.code.split('').join(' ')}">${r.code.split('').map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</div>
-        <button class="btn" data-share>${ICON.share}Code verschicken</button><div class="radar"><span class="pic">${g.pic}</span></div><p class="pulse">Warte auf deinen Freund</p><p class="hint">Er öffnet Spielrunde, tippt auf „Code eingeben“ und schreibt den Code ab. Dann geht es sofort los.</p><p class="net" role="status"></p></section></div>`;
+        <button class="btn" data-share>${ICON.share}Code verschicken</button><div class="radar"><span class="pic">${g.pic}</span></div><p class="pulse">Warte auf deinen Freund</p><p class="hint">Er öffnet Spielrunde, tippt auf „Code eingeben“ und schreibt den Code ab. Dann geht es sofort los.</p><p class="net" role="status"></p></section><section id="friends" aria-label="Freunde"></section></div>`;
       $('[data-back]').onclick = askLeave; $('[data-share]').onclick = () => share(r); drawn = 'wait';
+      if (asked) { $('.lobby .pulse').textContent = `Warte auf ${asked.name}`; $('.lobby .hint').textContent = `Die Einladung ist raus. Sobald ${asked.name} auf „Mitspielen“ tippt, geht es los.`; }
     }
+    paintFriends();
     $('.net').textContent = net.online ? '' : 'Verbindung wird aufgebaut';
     return;
   }
@@ -346,7 +473,7 @@ function settings() {
     <button class="row" data-name>${avatar(db.name, db.photo)}<span>${esc(db.name)}<small>Name und Foto ändern</small></span>${ICON.next}</button>
     <button class="row" data-update><span>Nach Updates suchen<small>Version ${VERSION.slice(4)}</small></span>${ICON.next}</button>
     ${installed() ? '' : `<button class="row" data-inst><span>App installieren<small>Auch ohne Internet spielen</small></span>${ICON.next}</button>`}${document.fullscreenEnabled && !matchMedia('(display-mode:fullscreen)').matches ? `<button class="row" data-full><span>${document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild'}<small>Nutzt den ganzen Bildschirm</small></span>${ICON.next}</button>` : ''}
-    <p class="hint">Gegen den Bot spielst du auch ohne Internet. Bei Online-Spielen gehen Züge, Name und Foto verschlüsselt über einen öffentlichen Vermittlungsdienst. Wer den Code kennt, kann sie sehen. Gib ihn nur deinem Mitspieler. Deine Bilanz bleibt auf diesem Handy.</p>
+    <p class="hint">Gegen den Bot spielst du auch ohne Internet. Bei Online-Spielen gehen Züge, Name und Foto verschlüsselt über einen öffentlichen Vermittlungsdienst. Wer den Code kennt, kann sie sehen. Gib ihn nur deinem Mitspieler. Freunde sehen, ob du die App gerade offen hast. Deine Bilanz bleibt auf diesem Handy.</p>
     <button class="btn quiet" data-close>Schließen</button>`);
   $('[data-name]', d).onclick = profileSheet;
   $('[data-update]', d).onclick = update;
@@ -367,7 +494,7 @@ async function update() {
   } catch { toast('Keine Verbindung. Versuch es später noch einmal.'); }
 }
 
-net.listeners.add(() => { if (open) paintRoom(); });
+net.listeners.add(() => { if (open) paintRoom(); if (net.online && awake()) friends?.all('hi'); });
 setInterval(() => { if (open) paintRoom(); }, 5000);
 document.body.insertAdjacentHTML('afterbegin', `<div class="sky" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>`);
 const kept = db.room;

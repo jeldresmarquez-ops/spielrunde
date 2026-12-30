@@ -40,13 +40,15 @@ export const fruit = { ...race('Früchte', 40, [22, 40, 58], [6, 6, 6]),
   } };
 // sudden: Wer zuerst scheitert, verliert sofort – der andere muss nicht zu Ende spielen.
 export const gravity = { ...race('Meter', (level, r) => 0, [140, 330, 620], [50, 80, 110]), sudden: true,
-  // Hindernisse in Metern: at Position, up = an der Decke, w Breite, h Höhe
+  // In Metern: at Position, up = an der Decke, w Breite; hole = Loch, sonst Block mit Höhe h.
+  // Zwischen zwei Hindernissen bleibt immer genug Zeit, um die Seite zu wechseln.
   course(seed) {
     const r = rng(seed), out = [];
     let at = 26;
     while (at < 1500) {
-      out.push({ at, up: r() < .5, w: 1.4 + r() * 2.2, h: .28 + r() * .3 });
-      at += (8.5 + at * .0052) + r() * 7;
+      const up = r() < .5, hole = r() < .55, fast = gravity.speed(at), w = hole ? fast * (.32 + r() * .3) : 1.4 + r() * 2.2;
+      out.push({ at, up, hole, w, h: hole ? 0 : .16 + r() * .26 });
+      at += w + fast * .65 + r() * 7;
     }
     return out;
   },

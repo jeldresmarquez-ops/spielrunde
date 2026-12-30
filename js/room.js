@@ -38,13 +38,15 @@ const runOk = r => r === undefined || r === null || (typeof r === 'object' && Nu
 
 export class Room {
   // data: { code, role: 0 Gastgeber | 1 Gast, mine, theirs }
-  constructor(data, { onChange = () => {}, transport = net, photo = '' } = {}) {
+  constructor(data, { onChange = () => {}, transport = net, photo = '', card = '' } = {}) {
     Object.assign(this, data);
     this.onChange = onChange;
     this.net = transport;
     this.seen = 0;
     this.photo = photo;
     this.faces = {};
+    this.card = card; // öffentlicher Schlüssel für die Freundesliste
+    this.cards = {};
     this.error = null;
     // App mitten im Wettlauf neu geladen: Der bisherige Punktestand zählt.
     if (this.mine.run?.started && !this.mine.run.done) { this.mine.run = { ...this.mine.run, done: true, out: true }; this.bump(); }
@@ -97,9 +99,16 @@ export class Room {
   }
   // Das Profilbild geht nur einmal raus, nicht mit jedem Zug.
   async sendFace() {
-    if (!this.photo || !this.key || this.error) return;
-    const p = await this.seal({ pid: this.mine.pid, face: this.photo });
+    if ((!this.photo && !this.card) || !this.key || this.error) return;
+    const p = await this.seal({ pid: this.mine.pid, face: this.photo, card: this.card });
     if (!this.closed) this.net.publish(this.at.face, p, true);
+  }
+  get friendId() { return this.cards[this.theirs?.pid] || ''; }
+  // Kurze Meldung ohne Speicherung, z. B. ein Sprung im Wettlauf
+  async tell(x) {
+    if (!this.key || this.closed || this.error) return;
+    const p = await this.seal({ pid: this.mine.pid, x });
+    if (!this.closed) this.net.publish(this.at.live, p);
   }
   get face() { return this.faces[this.theirs?.pid] || ''; }
   async pulse(bye = false, left = false) {
@@ -116,11 +125,14 @@ export class Room {
     if (this.closed || !r || typeof r.pid !== 'string') return;
     const kind = topic.split('/')[2][0], live = kind === 'p';
     if (kind === 'f') {
-      if (goodFace(r.face) && Object.keys(this.faces).length < 8) { this.faces[r.pid] = r.face; this.onChange(this); }
-      return;
+      if (Object.keys(this.cards).length > 7 || Object.keys(this.faces).length > 7) return;
+      if (goodFace(r.face)) this.faces[r.pid] = r.face;
+      if (typeof r.card === 'string' && r.card.length < 100) this.cards[r.pid] = r.card;
+      return this.onChange(this);
     }
     if (live) {
       if (r.pid !== this.theirs?.pid) return;
+      if (r.x) return this.onTell?.(r.x);
       const was = this.opponentHere;
       this.seen = r.bye ? 0 : Date.now();
       if (r.left) this.gone = true;
@@ -325,16 +337,22 @@ export class BotRoom extends Room {
   }
   ready4run() { this.theirs.run = { ready: true, started: true, score: 0, done: false }; super.ready4run(); }
   beginRun() {
-    const goal = RULES[this.game].bot(this.level, Math.random), from = Date.now(), { round } = this.mine;
+    const goal = this.goal = RULES[this.game].bot(this.level, Math.random), from = Date.now(), { round } = this.mine;
     clearInterval(this.runner);
     this.runner = setInterval(() => {
-      const k = Math.min(1, (Date.now() - from) / 1000 / goal.time);
+      const k = Math.min(1, (Date.now() - from) / 1000 / (goal.time + (RULES[this.game].sudden ? 9 : 0))); // sudden: die Anzeige meldet den Absturz mit botOut
       if (this.closed || this.mine.round !== round) return clearInterval(this.runner);
-      this.theirs.run = { ready: true, started: true, score: Math.round(goal.score * k), done: k === 1, out: k === 1 };
+      this.theirs.run = { ready: true, started: true, score: Math.round(goal.score * Math.min(1, (Date.now() - from) / 1000 / goal.time)), done: k === 1, out: k === 1 };
       this.settle();
       if (k === 1) clearInterval(this.runner);
       this.onChange(this);
     }, 400);
+  }
+  botOut(score) {
+    if (this.closed || !this.theirs.run || this.theirs.run.done) return;
+    clearInterval(this.runner);
+    this.theirs.run = { ...this.theirs.run, score, done: true, out: true };
+    this.settle(); this.onChange(this);
   }
   nextRound() {
     if (!this.view().result) return;

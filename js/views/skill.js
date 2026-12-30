@@ -9,43 +9,45 @@ import { PINS } from '../rules/bowling.js';
 const hint = (ctx, text, x, y, t) => { ctx.globalAlpha = .65 + .3 * Math.sin(t * 3); label(ctx, text, x, y, 16, C.text, true); ctx.globalAlpha = 1; };
 
 export function darts(el, { play }) {
-  const cx = 180, k = .132; let cy = 178;
-  let s = null, on = false, aim = null, fly = null, shake = 0;
-  const sway = t => [Math.sin(t * 2.1) * 95 + Math.sin(t * 5.3) * 30, Math.cos(t * 2.7) * 95 + Math.sin(t * 4.1) * 30];
+  const cx = 200, k = .118; let cy = 170;
+  let s = null, on = false, high = null, fly = null, shake = 0, from = 0;
+  // Erst hält man den linken Regler an (Höhe), dann den unteren (Seite).
+  const slide = () => Math.round(Math.sin((performance.now() / 1000 - from) * (high === null ? 2.7 : 3.1) - 1.57) * 1150);
   const dart = (ctx, x, y, z, c) => {
     ctx.save(); ctx.translate(x, y); ctx.scale(z, z); ctx.rotate(.5);
     rect(ctx, -1.5, 0, 3, 16, 1, '#c9d3d8'); rect(ctx, -3, 14, 6, 18, 2, C.ink);
     poly(ctx, [[0, 30], [-9, 40], [-9, 54], [0, 46], [9, 54], [9, 40]], c, '#0004', 1); ctx.restore();
   };
   const st = stage(el, 360, 400, (ctx, t, dt, B) => {
-    const H = st.h; cy = Math.max(178, H * .43);
+    const H = st.h; cy = Math.max(170, H * .42);
     ctx.fillStyle = '#4a2a22'; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.fillStyle = '#56322a'; for (let a = 0; a < B.w; a += 60) ctx.fillRect(B.x0 + a, B.y0, 56, B.h);
-    dot(ctx, cx, cy, 176, '#2b1713');
+    dot(ctx, cx, cy, 154, '#2b1713');
     shake = Math.max(0, shake - dt * 5);
     ctx.save(); ctx.translate(Math.sin(t * 90) * shake * 3, 0);
-    dot(ctx, cx, cy + 5, 168, '#0005'); dot(ctx, cx, cy, 166, '#1b1614');
+    dot(ctx, cx, cy + 5, 149, '#0005'); dot(ctx, cx, cy, 148, '#1b1614');
     const seg = (a, b, i, c) => { const w = Math.PI / 20, m = i * Math.PI / 10 - Math.PI / 2; ctx.beginPath(); ctx.arc(cx, cy, b * k, m - w, m + w); ctx.arc(cx, cy, a * k, m + w, m - w, true); ctx.fillStyle = c; ctx.fill(); };
     RING.forEach((n, i) => {
       const e = i % 2;
       seg(R.outer, R.t0, i, e ? C.light : '#2a2421'); seg(R.t1, R.d0, i, e ? C.light : '#2a2421');
       seg(R.t0, R.t1, i, e ? '#3f8f5a' : C.red); seg(R.d0, R.d1, i, e ? '#3f8f5a' : C.red);
-      const m = i * Math.PI / 10; label(ctx, n, cx + Math.sin(m) * 150, cy - Math.cos(m) * 150, 15, C.text);
+      const m = i * Math.PI / 10; label(ctx, n, cx + Math.sin(m) * 133, cy - Math.cos(m) * 133, 14, C.text);
     });
     dot(ctx, cx, cy, R.outer * k, '#3f8f5a'); dot(ctx, cx, cy, R.bull * k, C.red);
     if (s) for (const [x, y] of s.stuck) dart(ctx, cx + x * k, cy + y * k, .8, C.accent);
     ctx.restore();
     if (fly) dart(ctx, fly.x, fly.y, fly.z, C.accent);
-    if (s) for (let i = 0; i < 3; i++) { ctx.globalAlpha = i < 3 - s.dart ? 1 : .2; dart(ctx, 24 + i * 22, H - 60, .8, C.accent); } ctx.globalAlpha = 1;
-    if (on && aim) {
-      const w = sway(t), x = cx + (aim[0] + w[0]) * k, y = cy + (aim[1] + w[1]) * k;
-      dot(ctx, x, y, 15, null, '#fff', 3); dot(ctx, x, y, 3, C.accent);
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + a * 11, y + b * 11); ctx.lineTo(x + a * 22, y + b * 22); } ctx.stroke();
-    } else if (on) hint(ctx, 'Halten, zielen, loslassen', 218, H - 26, t);
+    if (s) for (let i = 0; i < 3; i++) { ctx.globalAlpha = i < 3 - s.dart ? 1 : .2; dart(ctx, 44 + i * 22, H - 60, .8, C.accent); } ctx.globalAlpha = 1;
+    const L = 1150 * k, knob = (x, y, v) => { rect(ctx, x, y, v ? 14 : L * 2, v ? L * 2 : 14, 7, '#0008', '#fff5', 2); };
+    knob(22, cy - L, true); knob(cx - L, cy + 158, false);
+    if (on) {
+      const y = cy + (high ?? slide()) * k, x = high === null ? null : cx + slide() * k;
+      ctx.lineWidth = 3; ctx.strokeStyle = high === null ? '#fff' : C.accent; ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(cx + 150, y); ctx.stroke(); rect(ctx, 15, y - 7, 28, 14, 7, high === null ? '#fff' : C.accent, '#0005', 2);
+      if (x !== null) { ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x, cy - 150); ctx.lineTo(x, cy + 156); ctx.stroke(); rect(ctx, x - 7, cy + 151, 14, 28, 7, '#fff', '#0005', 2); }
+      hint(ctx, high === null ? 'Tippe für die Höhe' : 'Tippe für die Seite', 200, H - 26, t);
+    }
   }, { tall: 1.9 });
-  const to = (x, y) => [clamp((x - cx) / k, -1300, 1300), clamp((y - 56 - cy) / k, -1300, 1300)];
-  touch(st, { down: (x, y) => { if (on) aim = to(x, y); }, move: (x, y, held) => { if (aim && held) aim = to(x, y); },
-    up: x => { if (!aim) return; const w = sway(performance.now() / 1000), a = aim; aim = null; if (x !== null && on) play(a.map((v, i) => Math.round(v + w[i])).join()); } });
-  return { show: n => { s = n; }, destroy: st.stop, turn: (n, a) => { on = a; if (!a) aim = null; },
+  touch(st, { down: () => { if (!on) return; if (high === null) { high = slide(); from = performance.now() / 1000; } else { const x = slide(), y = high; on = false; high = null; play(`${x},${y}`); } } });
+  return { show: n => { s = n; }, destroy: st.stop, turn: (n, a) => { on = a; high = null; from = performance.now() / 1000; },
     async move(p, m, n) {
       const [x, y] = m.split(',').map(Number), ex = cx + x * k, ey = cy + y * k;
       s = { ...p, stuck: p.dart ? p.stuck : [], dart: p.dart + 1 };

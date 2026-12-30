@@ -1,5 +1,5 @@
 import { COLS, ROWS, winLine } from '../rules/four.js';
-import { ease, nextTo, tween, wait } from './kit.js';
+import { ease, nextTo, strike, tween, wait } from './kit.js';
 export function four(el, { side, play }) {
   const spots = []; for (let r = ROWS - 1; r >= 0; r--) for (let c = 0; c < COLS; c++) spots.push(c + r * COLS);
   el.innerHTML = `<div class="board four">${spots.map(i => `<div class="hole" data-h="${i}" style="grid-column:${i % COLS + 1};grid-row:${ROWS - Math.floor(i / COLS)}"></div>`).join('')}${Array.from({ length: COLS }, (_, c) => `<button class="col" data-col="${c}" style="grid-column:${c + 1}"><i class="disc ${side ? 'yellow' : 'red'}"></i></button>`).join('')}</div>`;
@@ -10,6 +10,6 @@ export function four(el, { side, play }) {
     async move(p, m, n) {
       show(n); const d = hole(n.last).firstChild, rows = ROWS - Math.floor(n.last / COLS), step = board.clientHeight / ROWS; d.classList.remove('win');
       await tween(260 + rows * 75, k => { d.style.transform = `translateY(${-(1 - k) * rows * step}px)`; }, ease.bounce);
-      nextTo(board, 'thud'); show(n); await wait(winLine(n) ? 900 : 120);
+      nextTo(board, 'thud'); show(n); const w = winLine(n); if (w) { await wait(150); strike(board, hole(Math.min(...w)), hole(Math.max(...w))); } await wait(w ? 900 : 120);
     } };
 }

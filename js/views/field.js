@@ -109,8 +109,8 @@ export function beast(ctx, k, t = 0) { // zeichnet um den Schwerpunkt
   if (k === 'hippo') { eye(18, -11); dot(ctx, 31, 2, 2, '#6d5688'); dot(ctx, 31, 8, 2, '#6d5688'); line('M14 13h18', 3, '#6d5688'); } if (k === 'cat') { eye(-9, -6); eye(9, -6); poly(ctx, [[-3, 1], [3, 1], [0, 5]], '#d9566b'); line('M0 5v4M-8 5l-10-2M-8 9l-10 2M8 5l10-2M8 9l10 2', 2, '#8a4f1a'); }
 }
 export function animals(el, { side, play }) {
-  el.innerHTML = '<div class="pad"></div><div class="keys"><button class="btn quiet" data-r>Drehen</button><button class="btn" data-d>Fallen lassen</button></div>';
-  let s = null, on = false, x = 0, rot = 0, turnA = 0, film0 = null, top = 0, shake = 0; const [br, bd] = el.querySelectorAll('button');
+  el.innerHTML = '<div class="pad"></div><div class="keys"><button class="btn" data-d>Fallen lassen</button></div>';
+  let s = null, on = false, x = 0, rot = 0, turnA = 0, film0 = null, top = 0, shake = 0; const [bd] = el.querySelectorAll('button');
   const st = stage(el.firstChild, 360, 420, (ctx, t, dt, B) => {
     if (!s) return; const H = st.h; ctx.fillStyle = '#5d3350'; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.fillStyle = '#6d3f5e'; ctx.beginPath(); ctx.ellipse(180, H + 30, B.w * .8, 150, 0, 0, 7); ctx.fill(); const goal = topOf(s.bodies); top = lerp(top, goal, 1 - Math.exp(-dt * 4)); shake = Math.max(0, shake - dt * 3); const z = Math.min(1.05, (H - 60) / (250 - top));
     for (let i = 0; i < 5; i++) dot(ctx, (i * 97 + t * 7) % 440 - 40, 60 + i * 47, 16 + i * 3, '#ffffff0c');
@@ -122,12 +122,12 @@ export function animals(el, { side, play }) {
       if (s.lost < 0) { const a = turnA, px = on ? x : Math.sin(t * 1.5) * 30, py = goal - DROP; if (on) { ctx.setLineDash([2, 9]); ctx.strokeStyle = '#ffffff66'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px, py + 30); ctx.lineTo(px, 0); ctx.stroke(); ctx.setLineDash([]); } ctx.globalAlpha = on ? 1 : .55; one(s.next, px, py, Math.cos(a), Math.sin(a)); ctx.globalAlpha = 1; }
     }
     ctx.restore(); label(ctx, `${s.n} ${s.n === 1 ? 'Tier' : 'Tiere'}`, 180, 20, 18, C.soft); turnA = lerp(turnA, rot * Math.PI / 4, 1 - Math.exp(-dt * 16));
-    if (on && !film0 && !x) { ctx.globalAlpha = .7 + .3 * Math.sin(t * 3); label(ctx, 'Seitlich schieben', 180, H - 18, 16, C.text, true); ctx.globalAlpha = 1; }
+    if (on && !film0 && !x && !rot) { ctx.globalAlpha = .7 + .3 * Math.sin(t * 3); label(ctx, 'Tippen dreht, schieben bewegt', 180, H - 18, 16, C.text, true); ctx.globalAlpha = 1; }
   }, { tall: 1.9 });
-  let last = 0; touch(st, { down: a => { last = a; }, move: (a, b, h) => { if (h && on) { x = clamp(Math.round(x + (a - last)), -140, 140); last = a; } } });
+  let last = 0, way = 0; touch(st, { down: a => { last = a; way = 0; }, move: (a, b, h) => { if (h && on) { way += Math.abs(a - last); if (way > 6) x = clamp(Math.round(x + (a - last)), -140, 140); last = a; } }, up: a => { if (on && a !== null && way <= 6) rot++; } });
   const key = e => { if (!on) return; if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') x = clamp(x + (e.code === 'ArrowLeft' ? -5 : 5), -140, 140); else if (e.code === 'ArrowUp') rot++; else if (e.code === 'ArrowDown') bd.click(); else return; e.preventDefault(); }; addEventListener('keydown', key);
-  br.onclick = () => { rot++; }; bd.onclick = () => play(`${x},${rot % 8}`);
-  return { show: n => { s = n; film0 = null; }, destroy: () => { st.stop(); removeEventListener('keydown', key); }, turn: (n, a) => { on = a; br.disabled = bd.disabled = !a; if (a) { x = 0; rot = 0; turnA = 0; } },
+  bd.onclick = () => play(`${x},${rot % 8}`);
+  return { show: n => { s = n; film0 = null; }, destroy: () => { st.stop(); removeEventListener('keydown', key); }, turn: (n, a) => { on = a; bd.disabled = !a; if (a) { x = 0; rot = 0; turnA = 0; } },
     async move(p, m, n, mine, rules) {
       if (!mine) { const [tx, r] = m.split(',').map(Number); on = true; await tween(650, q => { x = Math.round(tx * q); rot = Math.round(r * q); }, ease.inOut); await wait(200); on = false; }
       const rec = []; rules.apply(p, m, rec); const k = [...p.bodies.map(b => b.k), p.next]; film0 = { f: rec[0], k };
