@@ -8,7 +8,7 @@ import { badge, decode, svg } from './qr.js';
 import { ACCENTS, accentOf, GROUNDS, groundOf, paintTheme } from './theme.js';
 import { avatar, esc, goodFace, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v2.5.0'; // muss zu sw.js passen
+const VERSION = 'sr-v2.6.0'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -208,7 +208,8 @@ const startFriends = () => started ||= (async () => {
   friends.start(); paintFriends();
 })();
 // ---------- Freundes-Code (QR) ----------
-const site = () => location.origin + location.pathname;
+// In der Vorschau am PC (localhost) führen Codes und Links trotzdem zur echten Seite. Ein Handy kommt dort sonst nicht hin.
+const site = () => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'https://jeldresmarquez-ops.github.io/spielrunde/' : location.origin + location.pathname);
 const appLink = () => site() + '?neu', friendLink = () => (friends?.card ? site() + friends.card : '');
 // Link aus einem gescannten Code merken, bis man angemeldet ist.
 function readLink() {
@@ -541,8 +542,8 @@ function paintProfile() {
   screen = 'profile';
   app.innerHTML = `<div class="screen"><header class="top"><button class="round" data-back aria-label="Zurück">${ICON.back}</button><h1>Profil</h1><button class="round" data-set aria-label="Einstellungen">${ICON.gear}</button></header>
     <button class="row" data-name>${avatar(db.name, db.photo)}<span>${esc(db.name)}<small>Name und Foto ändern</small></span>${ICON.next}</button>
-    <div class="codes"><section class="code1"><h2>Mein persönlicher Code</h2><p>Wer ihn scannt, hat dich als Freund.</p><div data-mine></div><button class="btn quiet" data-send="friend">${ICON.share}Link verschicken</button></section>
-    <section><h2>App herunterladen</h2><p>Dein Freund scannt das mit seiner Kamera.</p>${svg(appLink(), 'QR-Code: App herunterladen')}<button class="btn quiet" data-send="app">${ICON.share}Link verschicken</button></section></div>
+    <div class="codes"><section class="code1"><h2>Mein persönlicher Code</h2><p>Wer ihn scannt, hat dich als Freund.</p><button data-big="friend" data-mine aria-label="Meinen persönlichen Code groß zeigen"></button><button class="btn quiet" data-send="friend">${ICON.share}Link verschicken</button></section>
+    <section><h2>App herunterladen</h2><p>Dein Freund scannt das mit seiner Kamera.</p><button data-big="app" aria-label="Code zum Herunterladen groß zeigen">${svg(appLink(), 'QR-Code: App herunterladen')}</button><button class="btn quiet" data-send="app">${ICON.share}Link verschicken</button></section></div>
     <button class="btn" data-scan2>${ICON.scan}Freund scannen</button><p class="hint">Hat dein Freund die App schon? Dann scannt er deinen persönlichen Code mit „Freund scannen“. Zeig ihn nur Leuten, die du kennst.</p></div>`;
   const back = $('[data-mine]');
   startFriends().then(() => {
@@ -552,6 +553,8 @@ function paintProfile() {
   });
   $('[data-back]').onclick = () => history.back();
   $('[data-set]').onclick = settings; $('[data-name]').onclick = profileSheet; $('[data-scan2]').onclick = scanSheet;
+  // Antippen macht den Code groß. So lässt er sich vom Handy leichter scannen.
+  app.querySelectorAll('[data-big]').forEach(b => { b.onclick = () => { if (b.firstElementChild) sheet(`<div class="bigcodeqr"><h2>${b.dataset.big === 'friend' ? 'Mein persönlicher Code' : 'App herunterladen'}</h2>${b.innerHTML}</div><button class="btn quiet" data-close>Schließen</button>`); }; });
   app.querySelectorAll('[data-send]').forEach(b => { b.onclick = () => { const mine = b.dataset.send === 'friend', link = mine ? friendLink() : appLink(); if (link) send(mine ? `Werde mein Freund auf Spielrunde! ${db.name}` : 'Installiere dir Spielrunde und spiel mit mir!', link); }; });
 }
 

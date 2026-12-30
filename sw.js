@@ -2,7 +2,7 @@
 // Die App-Dateien liegen in einem festen Cache und werden immer von dort geladen.
 // Neue Versionen kommen nur an, wenn man in der App auf „Nach Updates suchen“ → „Jetzt aktualisieren“ tippt.
 // VERSION muss zu VERSION in js/app.js passen – bei jedem Update beide erhöhen.
-const VERSION = 'sr-v2.5.0';
+const VERSION = 'sr-v2.6.0';
 const APP_CACHE = 'sr-app';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
