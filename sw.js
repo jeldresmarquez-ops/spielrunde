@@ -2,11 +2,11 @@
 // Die App-Dateien liegen in einem festen Cache und werden immer von dort geladen.
 // Neue Versionen kommen nur an, wenn man in der App auf „Nach Updates suchen“ → „Jetzt aktualisieren“ tippt.
 // VERSION muss zu VERSION in js/app.js passen – bei jedem Update beide erhöhen.
-const VERSION = 'sr-v2.4.0';
+const VERSION = 'sr-v2.5.0';
 const APP_CACHE = 'sr-app';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/bot.js', 'js/games.js', 'js/net.js', 'js/room.js', 'js/profile.js', 'js/friends.js', 'js/qr.js',
+  'js/app.js', 'js/bot.js', 'js/games.js', 'js/net.js', 'js/room.js', 'js/profile.js', 'js/friends.js', 'js/qr.js', 'js/theme.js',
   'js/rules/animals.js', 'js/rules/bowling.js', 'js/rules/carrom.js', 'js/rules/chess.js', 'js/rules/cups.js',
   'js/rules/darts.js', 'js/rules/four.js', 'js/rules/golf.js', 'js/rules/hammer.js', 'js/rules/index.js',
   'js/rules/ludo.js', 'js/rules/mancala.js', 'js/rules/memory.js', 'js/rules/minigolf.js', 'js/rules/pong.js',

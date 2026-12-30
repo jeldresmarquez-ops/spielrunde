@@ -166,7 +166,9 @@ test('Freundes-Code: scannen, auch wenn der andere erst später da ist', async (
   const { newSecret, readCard, writeCard } = await import('../js/friends.js'), hub = new Fake(); hub.log = [];
   const met = [], a = await person(hub, 'a', 'Jürgen & Co. 1', { onMeet: f => met.push(f.name) }), b = await person(hub, 'b', 'Ben'); a.db.inbox = newSecret(); b.db.inbox = newSecret();
   const card = readCard('https://x.de/' + a.card); assert.deepEqual(card, { id: a.me, secret: a.db.inbox, name: 'Jürgen & Co. 1' });
-  for (const bad of ['', '#f=abc', a.card.slice(0, 80), writeCard(a.me, 'kurz', 'A'), a.card.replace(/[^.]+$/, '%E0%A4%A')]) assert.equal(readCard(bad), null);
+  for (const bad of ['', '#f=abc', a.card.slice(0, 50), a.card.slice(0, 68), a.card.slice(0, 68) + '%E0%A4%A']) assert.equal(readCard(bad), null);
+  for (let i = 0; i < 30; i++) { const id = idOf(await newKeys()); assert.equal(readCard(writeCard(id, a.db.inbox, 'X')).id, id); } // y richtig ausgerechnet
+  assert.equal(readCard(`#f=${a.me}.${a.db.inbox}.Alt`).id, a.me); // Codes aus 2.4.0
   b.start(); assert.ok(b.add(card)); assert.ok(!b.add(card)); assert.ok(!a.add(card)); await wait(120);
   assert.equal(a.db.friends.length, 0); assert.ok(b.db.friends[0].knock && !b.online(a.me)); // a war noch nicht da
   a.start(); await wait(); b.all('on'); await wait(200);

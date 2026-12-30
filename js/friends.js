@@ -21,11 +21,26 @@ export const goodId = s => typeof s === 'string' && /^[\w-]{43}\.[\w-]{43}$/.tes
 export const newSecret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const goodSecret = s => typeof s === 'string' && /^[\w-]{22}$/.test(s);
 const goodName = s => typeof s === 'string' && s.trim() !== '' && s.length <= 40;
-export const writeCard = (id, secret, name) => `#f=${id}.${secret}.${encodeURIComponent(name)}`;
+// Damit der Code wenige, große Punkte hat, steht vom Schlüssel nur x darin und ob y gerade ist. y wird ausgerechnet.
+const P = 2n ** 256n - 2n ** 224n + 2n ** 192n + 2n ** 96n - 1n, B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn;
+const toBig = s => BigInt('0x' + hex(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+const fromBig = n => btoa(String.fromCharCode(...n.toString(16).padStart(64, '0').match(/../g).map(b => parseInt(b, 16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function findY(xs, odd) {
+  const x = toBig(xs); if (x >= P) return null;
+  const c = (((x * x % P) * x - 3n * x + B) % P + P) % P;
+  let y = 1n; for (let b = c, e = (P + 1n) / 4n; e; e >>= 1n) { if (e & 1n) y = y * b % P; b = b * b % P; }
+  if (y * y % P !== c) return null; // kein Punkt auf der Kurve
+  return fromBig((y & 1n) === (odd ? 1n : 0n) ? y : P - y);
+}
+export const isCard = s => /#[fgu]=/.test(s);
+export const writeCard = (id, secret, name) => { const [x, y] = id.split('.'); return `#${toBig(y) & 1n ? 'u' : 'g'}=${x}${secret}${encodeURIComponent(name)}`; };
 export function readCard(text) {
-  const m = String(text).match(/#f=([\w-]{43}\.[\w-]{43})\.([\w-]{22})\.(.+)$/);
-  if (!m) return null;
-  try { const name = decodeURIComponent(m[3]).trim(); return goodName(name) ? { id: m[1], secret: m[2], name } : null; } catch { return null; }
+  const s = String(text), old = s.match(/#f=([\w-]{43}\.[\w-]{43})\.([\w-]{22})\.(.+)$/), m = s.match(/#([gu])=([\w-]{43})([\w-]{22})(.+)$/);
+  if (!old && !m) return null;
+  try {
+    const name = decodeURIComponent(old ? old[3] : m[4]).trim(), y = old ? '' : findY(m[2], m[1] === 'u');
+    return goodName(name) && y !== null ? { id: old ? old[1] : `${m[2]}.${y}`, secret: old ? old[2] : m[3], name } : null;
+  } catch { return null; }
 }
 const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
 async function mailbox(secret) {

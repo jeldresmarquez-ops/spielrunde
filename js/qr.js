@@ -94,6 +94,23 @@ export function svg(text, label = 'QR-Code') {
   return `<svg class="qr" viewBox="0 0 ${n + 8} ${n + 8}" role="img" aria-label="${label}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0e2629"/></svg>`;
 }
 
+// Persönlicher Code: Punkte im farbigen Feld mit Rahmen, in der Mitte das Foto. Die drei Ecken
+// bleiben eckig und die Punkte berühren sich (getestet mit OpenCV), damit jede Handykamera ihn erkennt. Stufe Q gleicht die vom Foto verdeckten Punkte aus.
+let count = 0;
+export function badge(text, { color = '#ffb454', photo = '', letter = '?', tint = '#17383b', label = 'Mein Freundes-Code' } = {}) {
+  const m = encode(text, 'Q'), n = m.length, o = 7, w = n + 2 * o, c = w / 2, r = n * .16, ink = '#0b0b0b', id = `foto${++count}`;
+  let d = '';
+  const corner = (x, y) => (x < 7 && y < 7) || (x > n - 8 && y < 7) || (x < 7 && y > n - 8);
+  m.forEach((row, y) => row.forEach((on, x) => {
+    if (!on || corner(x, y) || Math.hypot(x + o + .5 - c, y + o + .5 - c) < r + 1.1) return;
+    d += `M${x + o} ${y + o + .5}a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0`;
+  }));
+  const eye = (x, y) => `<rect x="${x + o + .5}" y="${y + o + .5}" width="6" height="6" fill="none" stroke="${ink}"/><rect x="${x + o + 2}" y="${y + o + 2}" width="3" height="3" fill="${ink}"/>`;
+  const face = photo ? `<clipPath id="${id}"><circle cx="${c}" cy="${c}" r="${r}"/></clipPath><image href="${photo}" x="${c - r}" y="${c - r}" width="${2 * r}" height="${2 * r}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`
+    : `<circle cx="${c}" cy="${c}" r="${r}" fill="${tint}"/><text x="${c}" y="${c}" dy=".36em" text-anchor="middle" font-size="${r * 1.15}" font-weight="800" fill="#fff">${letter}</text>`;
+  return `<svg class="badge" viewBox="0 0 ${w} ${w}" role="img" aria-label="${label}"><rect width="${w}" height="${w}" rx="11" fill="#f4f1ea"/><rect x="1.2" y="1.2" width="${w - 2.4}" height="${w - 2.4}" rx="10" fill="${ink}"/><rect x="2.8" y="2.8" width="${w - 5.6}" height="${w - 5.6}" rx="8.6" fill="${color}"/><path d="${d}" fill="${ink}"/>${eye(0, 0)}${eye(n - 7, 0)}${eye(0, n - 7)}${face}<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${ink}" stroke-width=".7"/></svg>`;
+}
+
 // ---------- Lesen ----------
 function repair(w, ec) { // Reed-Solomon; verbessert w oder gibt false zurück
   const evalAt = (p, x) => p.reduceRight((a, c) => mul(a, x) ^ c, 0), syn = [];
