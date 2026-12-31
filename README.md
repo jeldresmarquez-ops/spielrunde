@@ -1,5 +1,5 @@
 # Game Time
-19 Spiele, alleine gegen einen Bot (Einfach/Mittel/Schwer) oder online gegen Freunde per 6-stelligem Code. Reine Web-App ohne Build.
+29 Spiele, alleine gegen einen Bot (Einfach/Mittel/Schwer) oder online gegen Freunde per 6-stelligem Code. Reine Web-App ohne Build.
 
 - Testen: `node scripts/serve.mjs` → http://localhost:5186. Zweiter Spieler: http://127.0.0.1:5186 (eigener Speicher).
 - Automatische Tests: `sh test/alle.sh` (läuft parallel, unter einer Minute). Bedienen im Browser: `await import('/test/hilfe.js')`.
@@ -14,5 +14,7 @@
 - Freunde (`js/friends.js`): Nach einem Online-Spiel kennen beide den öffentlichen Schlüssel des anderen. Daraus entsteht ein geheimer Kanal für „online“, „offline“ und Einladungen.
 - QR-Codes (`js/qr.js`): eigener Erzeuger und Leser, ohne fremde Bausteine. Im Profil gibt es zwei: „Freund werden“ (öffentlicher Schlüssel, Briefkasten-Geheimwort und Name im `#g=`- oder `#u=`-Teil des Links; mit Punkten und Foto in der Mitte) und „App installieren“. „Freund scannen“ liest den Code mit der Kamera in der App, weil die iPhone-Kamera Links immer im Browser öffnet.
 - Aussehen: `css/led.css` liegt über `css/app.css` (dunkel, LEDs, Tasten wie das Steuerkreuz im App-Icon). Hintergrund der Zeichenflächen: `scene()` in `js/views/kit.js`. Icons: `python scripts/make_icons.py`.
-- Chat und Turnier: Der Chat steckt im Stand jedes Spielers (`say()` in `js/room.js`). Beim Turnier (`js/cup.js`) wechselt im selben Raum das Spiel von Runde zu Runde; die Reihenfolge ergibt sich auf beiden Handys aus dem Code. Neue Spiele in die Liste `NEW` in `js/room.js` eintragen und `NEXT` erhöhen, sonst passen alte und neue Versionen nicht zusammen.
+- Chat und Turnier: Der Chat steckt im Stand jedes Spielers (`say()` in `js/room.js`). Beim Turnier (`js/cup.js`) wechselt im selben Raum das Spiel von Runde zu Runde; die Reihenfolge ergibt sich auf beiden Handys aus dem Code. Ändern sich Regeln oder kommen Spiele dazu, `PROTO` in `js/room.js` erhöhen: Verschiedene Versionen spielen dann nicht miteinander, sondern bekommen den Hinweis zum Aktualisieren.
+- Flacher Stil mit dicken Linien: `js/views/flat.js` (Tischtennis, Tiere, Fußball-Billard, Käsekästchen, Cornhole, Flappy Jump). Billard: `js/views/pool.js`. Die Tiere haben ihren Umriss in `js/rules/animals.js`, Zeichnung und Physik nutzen denselben.
+- Gelöschte Freunde stehen in `db.gone` und kommen nur über den persönlichen Code zurück.
 - Farben (`js/theme.js`): Hintergrund und Knöpfe lassen sich in den Einstellungen ändern.

@@ -214,14 +214,20 @@ test('Turnier: neuer Start der App mitten im zweiten Spiel', async () => {
 });
 test('Neue Spiele online: beide sehen dasselbe', async () => {
   const { RULES } = await import('../js/rules/index.js');
-  for (const id of ['ships', 'checkers', 'cards', 'pool', 'hockey']) {
+  for (const id of ['ships', 'checkers', 'cards', 'pool', 'hockey', 'pong', 'animals', 'soccer', 'boxes', 'cornhole']) {
     const { a, b } = await pair(id);
-    for (let i = 0; i < 8; i++) { const p = a.view().myTurn ? a : b, m = RULES[id].bot(p.view().state, 1, Math.random); assert.ok(p.play(m), id + m); await wait(25); }
-    assert.equal(a.view().moves.length, 8, id); assert.deepEqual(a.view().state, b.view().state); await a.close(); await b.close();
+    for (let i = 0; i < 8 && !a.view().result; i++) { const p = a.view().myTurn ? a : b, m = RULES[id].bot(p.view().state, 1, Math.random); const len = p.view().moves.length + 1; assert.ok(p.play(m), id + m); for (let k = 0; k < 80 && (a.view().moves.length < len || b.view().moves.length < len); k++) await wait(25); }
+    assert.ok(a.view().moves.length === 8 || a.view().result, id); assert.deepEqual(a.view().state, b.view().state); await a.close(); await b.close();
   }
 });
 test('Verlorene Nachricht wird von selbst nachgeholt', async () => {
   const { a, b, hub } = await pair('ttt'); hub.down.add('a'); a.play(4); a.say('hallo'); await wait(); assert.equal(b.view().moves.length, 0);
   hub.down.delete('a'); await a.pulse(); await wait(900); assert.deepEqual(b.view().moves, [4]); assert.equal(b.talk.at(-1).t, 'hallo');
   await a.close(); await b.close();
+});
+test('Schiffe: nebeneinander erlaubt, versenkt markiert nichts von selbst', async () => {
+  const { fleet, apply, init, result } = await import('../js/rules/ships.js'), at = (x, y) => (y * 8 + x) * 2, side = [at(0, 0), at(0, 1), at(0, 2), at(0, 3), at(0, 4)];
+  assert.ok(fleet(side)); assert.equal(fleet([at(0, 0), at(3, 0), at(0, 2), at(0, 3), at(0, 4)]), null);
+  let s = apply(apply(init(), 'p' + side.join()), 'p' + side.join()); for (const c of [32, 33]) s = apply(s, c);
+  assert.equal(s.hit, 2); assert.deepEqual(s.shots[1], [32, 33]); assert.equal(result(s), null);
 });

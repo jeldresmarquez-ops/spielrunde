@@ -1,9 +1,8 @@
-// Carrom, Minigolf, Golf, Tiere stapeln
+// Carrom, Minigolf, Golf
 import { arrow, C, clamp, dot, ease, label, lerp, play as film, poly, rect, SIDE, slingshot, stage, touch, tween, wait, scene } from './kit.js';
 import { COIN, free, HOLES, LINE, STRIKER } from '../rules/carrom.js';
 import { BALL, CUP } from '../rules/minigolf.js';
 import { ground, LENGTH, STEP } from '../rules/golf.js';
-import { DROP, KINDS, topOf } from '../rules/animals.js';
 
 export function carrom(el, { side, play }) {
   let s = null, on = false, x = 500, view = null, who = side, drag = false;
@@ -93,46 +92,5 @@ export function golf(el, { side, play }) {
       await film(rec, f => { fly = { i, x: f[0], y: f[1] }; }, 1.25); const [x, y, f] = rec.at(-1), [a, b] = scr(x, y);
       if (f === 1) { st.burst(a, b, C.yellow, 30, 260); st.note('Eingelocht!', a, b - 100, C.yellow, 44); } if (f === 2) { st.burst(a, b, '#8fd0ff', 30, 240); st.note('Wasser! +1', a, b - 60, '#dff2ff', 40); }
       if (f) await tween(300, q => { fly = { i, x, y, z: 1 - q }; }); await wait(f ? 800 : 350); this.show(n);
-    } };
-}
-
-const LOOK = { elephant: '#8b9db0', pig: '#f39ab0', turtle: '#5fae6a', croc: '#4c9a4f', bear: '#9a6438', penguin: '#33404d', hippo: '#a48cc0', cat: '#e79a45' };
-export function beast(ctx, k, t = 0) { // zeichnet um den Schwerpunkt
-  const p = KINDS[k], c = LOOK[k], eye = (x, y) => { dot(ctx, x, y, 4.2, '#fff'); if (t % 4 > .15) dot(ctx, x + .8, y, 2.2, C.ink); else rect(ctx, x - 4, y - 1, 8, 2, 1, C.ink); };
-  const line = (d, w = 3, col = c) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(new Path2D(d)); };
-  if (k === 'cat') { poly(ctx, [[-20, -18], [-18, -31], [-7, -20]], c, c, 3); poly(ctx, [[20, -18], [18, -31], [7, -20]], c, c, 3); } if (k === 'bear') { dot(ctx, -15, -28, 7, c); dot(ctx, 15, -28, 7, c); }
-  if (k === 'turtle') { dot(ctx, 30, 4, 8, '#9ad08a'); eye(32, 2); }
-  poly(ctx, p.map(([x, y]) => [x * .93, y * .93]), c, c, 4);
-  if (k === 'elephant') { dot(ctx, 6, -5, 13, '#a9b8c8', '#76889c', 2); eye(23, -12); line('M33 0c9 3 9 13 4 20', 9); } if (k === 'pig') { eye(8, -8); eye(20, -8); ctx.beginPath(); ctx.ellipse(16, 3, 9, 6.500, 0, 0, 7); ctx.fillStyle = '#d9718c'; ctx.fill(); dot(ctx, 13, 3, 1.5, '#8f3a52'); dot(ctx, 19, 3, 1.5, '#8f3a52'); line('M-25 0c-7-2-7-9-2-9', 3, '#d9718c'); }
-  if (k === 'turtle') line('M-14-10-8 6M0-14V8M14-10 8 6M-24 7h48', 3, '#3f8049'); if (k === 'croc') { eye(18, -8); line('M12 4h34M18 4l3 4 3-4M28 4l3 4 3-4M38 4l3 4 3-4', 2, '#e9f5df'); line('M-34-10l5 5 5-5M-20-10l5 5 5-5M-6-10l5 5 5-5', 3, '#357339'); }
-  if (k === 'bear') { ctx.beginPath(); ctx.ellipse(0, 12, 15, 14, 0, 0, 7); ctx.fillStyle = '#c99566'; ctx.fill(); eye(-8, -16); eye(8, -16); dot(ctx, 0, -8, 4, C.ink); } if (k === 'penguin') { ctx.beginPath(); ctx.ellipse(0, 10, 11, 17, 0, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); eye(-5, -16); eye(5, -16); poly(ctx, [[-4, -10], [4, -10], [0, -4]], '#ffb01f'); }
-  if (k === 'hippo') { eye(18, -11); dot(ctx, 31, 2, 2, '#6d5688'); dot(ctx, 31, 8, 2, '#6d5688'); line('M14 13h18', 3, '#6d5688'); } if (k === 'cat') { eye(-9, -6); eye(9, -6); poly(ctx, [[-3, 1], [3, 1], [0, 5]], '#d9566b'); line('M0 5v4M-8 5l-10-2M-8 9l-10 2M8 5l10-2M8 9l10 2', 2, '#8a4f1a'); }
-}
-export function animals(el, { side, play }) {
-  el.innerHTML = '<div class="pad"></div><div class="keys"><button class="btn" data-d>Fallen lassen</button></div>';
-  let s = null, on = false, x = 0, rot = 0, turnA = 0, film0 = null, top = 0, shake = 0; const [bd] = el.querySelectorAll('button');
-  const st = stage(el.firstChild, 360, 420, (ctx, t, dt, B) => {
-    if (!s) return; const H = st.h; scene(ctx, B, '#43204f'); ctx.fillStyle = '#241531'; ctx.beginPath(); ctx.ellipse(180, H + 30, B.w * .8, 150, 0, 0, 7); ctx.fill(); const goal = topOf(s.bodies); top = lerp(top, goal, 1 - Math.exp(-dt * 4)); shake = Math.max(0, shake - dt * 3); const z = Math.min(1.05, (H - 60) / (250 - top));
-    for (let i = 0; i < 5; i++) dot(ctx, (i * 97 + t * 7) % 440 - 40, 60 + i * 47, 16 + i * 3, '#ffffff0c');
-    ctx.save(); ctx.translate(180 + Math.sin(t * 70) * shake * 4, H - 40); ctx.scale(z, z);
-    rect(ctx, -130, 0, 260, 26, 9, '#b67a47', '#7a4a26', 4); rect(ctx, -22, 24, 44, 200, 6, '#7a4a26');
-    const one = (k, a, b, c, d) => { ctx.save(); ctx.transform(c, d, -d, c, a, b); beast(ctx, k, t + a); ctx.restore(); };
-    if (film0) film0.f.forEach((b, i) => one(film0.k[i], ...b)); else {
-      for (const b of s.bodies) one(b.k, b.x, b.y, b.c, b.s);
-      if (s.lost < 0) { const a = turnA, px = on ? x : Math.sin(t * 1.5) * 30, py = goal - DROP; if (on) { ctx.setLineDash([2, 9]); ctx.strokeStyle = '#ffffff66'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px, py + 30); ctx.lineTo(px, 0); ctx.stroke(); ctx.setLineDash([]); } ctx.globalAlpha = on ? 1 : .55; one(s.next, px, py, Math.cos(a), Math.sin(a)); ctx.globalAlpha = 1; }
-    }
-    ctx.restore(); label(ctx, `${s.n} ${s.n === 1 ? 'Tier' : 'Tiere'}`, 180, 20, 18, C.soft); turnA = lerp(turnA, rot * Math.PI / 4, 1 - Math.exp(-dt * 16));
-    if (on && !film0 && !x && !rot) { ctx.globalAlpha = .7 + .3 * Math.sin(t * 3); label(ctx, 'Tippen dreht, schieben bewegt', 180, H - 18, 16, C.text, true); ctx.globalAlpha = 1; }
-  }, { tall: 1.9 });
-  let last = 0, way = 0; touch(st, { down: a => { last = a; way = 0; }, move: (a, b, h) => { if (h && on) { way += Math.abs(a - last); if (way > 6) x = clamp(Math.round(x + (a - last)), -140, 140); last = a; } }, up: a => { if (on && a !== null && way <= 6) rot++; } });
-  const key = e => { if (!on) return; if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') x = clamp(x + (e.code === 'ArrowLeft' ? -5 : 5), -140, 140); else if (e.code === 'ArrowUp') rot++; else if (e.code === 'ArrowDown') bd.click(); else return; e.preventDefault(); }; addEventListener('keydown', key);
-  bd.onclick = () => play(`${x},${rot % 8}`);
-  return { show: n => { s = n; film0 = null; }, destroy: () => { st.stop(); removeEventListener('keydown', key); }, turn: (n, a) => { on = a; bd.disabled = !a; if (a) { x = 0; rot = 0; turnA = 0; } },
-    async move(p, m, n, mine, rules) {
-      if (!mine) { const [tx, r] = m.split(',').map(Number); on = true; await tween(650, q => { x = Math.round(tx * q); rot = Math.round(r * q); }, ease.inOut); await wait(200); on = false; }
-      const rec = []; rules.apply(p, m, rec); const k = [...p.bodies.map(b => b.k), p.next]; film0 = { f: rec[0], k };
-      const land = rec.findIndex((f, i) => i > 3 && f.at(-1)[1] - rec[i - 1].at(-1)[1] < 1);
-      await film(rec, (f, i) => { film0.f = f; if (i === land) shake = 1; }, 1.6);
-      if (n.lost >= 0) { st.note('Umgekippt!', 180, 170, '#ff9d8c', 38); await wait(900); } s = n; if (n.lost < 0) film0 = null; await wait(150);
     } };
 }

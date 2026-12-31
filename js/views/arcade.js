@@ -1,65 +1,7 @@
-// Billard, Air Hockey, Snake-Duell
+// Air Hockey, Snake-Duell
 import { C, clamp, dot, ease, frame, label, lerp, play as film, poly, rect, scene, SIDE, stage, touch, tween, wait } from './kit.js';
-import { free, H, HOLES, kind, R, W } from '../rules/pool.js';
 import { before, DEPTH, GOAL, HALF, MALLET, PUCK, track } from '../rules/hockey.js';
 import { snake as S } from '../rules/races.js';
-
-const BALL = ['#fdfaf0', '#f2c31b', '#2563c9', '#dc3b2c', '#6d3aa8', '#ee7d22', '#1f8f4d', '#8c2430', '#16171d'];
-export function pool(el, { side, play }) {
-  let s = null, on = false, cue = [250, 770], aim = null, from = null, place = false, view = null, stick = null;
-  const ball = (ctx, k, x, y, z = 1) => {
-    const r = R * z, col = BALL[k > 8 ? k - 8 : k]; dot(ctx, x + 3, y + 5, r, '#0006'); dot(ctx, x, y, r, k > 8 ? BALL[0] : col);
-    if (k > 8) { ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip(); ctx.fillStyle = col; ctx.fillRect(x - r, y - r * .56, r * 2, r * 1.12); ctx.restore(); }
-    if (k) { dot(ctx, x, y, r * .55, '#fff'); label(ctx, k, x, y + .8, r * .8, '#111'); } dot(ctx, x - r * .35, y - r * .4, r * .18, '#fffb');
-  };
-  const spot = () => (s.hand ? cue : (b => [b.x, b.y])(s.balls.find(b => !b.k)));
-  // Wohin rollt die Weiße: bis zur ersten Kugel oder zur Bande
-  const ray = (x, y, u, v) => {
-    let best = Math.min(u > 0 ? (W - R - x) / u : u < 0 ? (R - x) / u : 1e9, v > 0 ? (H - R - y) / v : v < 0 ? (R - y) / v : 1e9), hit = null;
-    for (const b of s.balls) { if (!b.k) continue; const a = b.x - x, c = b.y - y, m = a * u + c * v, q = a * a + c * c - m * m; if (m <= 0 || q >= 4 * R * R) continue; const d = m - Math.sqrt(4 * R * R - q); if (d < best) { best = d; hit = b; } }
-    return { d: Math.max(0, best), hit };
-  };
-  const drawStick = (ctx, x, y, u, v, back) => { ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(v, u)); rect(ctx, -R - 8 - back - 330, -5, 330, 10, 5, '#c98d4e', '#5b3517', 2); rect(ctx, -R - 8 - back - 330, -6, 110, 12, 6, '#2b1a12'); rect(ctx, -R - 14 - back, -5, 8, 10, 2, '#8fd0ff'); ctx.restore(); };
-  const st = stage(el, 570, 1070, (ctx, t, dt, B) => {
-    scene(ctx, B, '#0d4536'); ctx.translate(35, 35); rect(ctx, -34, -34, 568, 1068, 44, '#1a120e', C.accent, 5); rect(ctx, -12, -12, 524, 1024, 16, '#0c4a3a'); rect(ctx, 0, 0, W, H, 6, '#12664f');
-    ctx.strokeStyle = '#ffffff26'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 750); ctx.lineTo(W, 750); ctx.stroke(); dot(ctx, 250, 270, 5, '#ffffff40');
-    for (const [x, y] of HOLES) dot(ctx, x, y, 27, '#050507', '#4be3ab66', 4);
-    if (!s) return;
-    if (view) { view.f.forEach(([x, y, sunk], i) => { if (sunk && !view.sink[i]) view.sink[i] = t; const z = sunk ? 1 - (t - view.sink[i]) * 5 : 1; if (z > 0) ball(ctx, view.k[i], x, y, z); }); return; }
-    for (const b of s.balls) if (b.k) { if (on && s.own !== null) { const g = side === 0 ? s.own : 1 - s.own, last = !s.balls.some(q => kind(q.k) === g); if (last ? b.k === 8 : kind(b.k) === g) dot(ctx, b.x, b.y, R + 5 + Math.sin(t * 5) * 1.5, null, `${C.accent}99`, 3); } ball(ctx, b.k, b.x, b.y); }
-    const [x, y] = spot(), bad = s.hand && !free(s, Math.round(x), Math.round(y)); if (s.hand && on) dot(ctx, x, y, 30 + Math.sin(t * 5) * 4, bad ? '#ff3b2e44' : '#ffffff1c', bad ? '#ff3b2e' : C.accent, 3);
-    ball(ctx, 0, x, y);
-    if (aim) {
-      const [u, v, p] = aim, r = ray(x, y, u, v), gx = x + u * r.d, gy = y + v * r.d;
-      ctx.strokeStyle = '#ffffffb0'; ctx.lineWidth = 3; ctx.setLineDash([4, 12]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(gx, gy); ctx.stroke(); ctx.setLineDash([]); dot(ctx, gx, gy, R, null, '#fff', 3);
-      if (r.hit) { const a = (r.hit.x - gx) / (2 * R), b = (r.hit.y - gy) / (2 * R); ctx.strokeStyle = C.yellow; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(r.hit.x, r.hit.y); ctx.lineTo(r.hit.x + a * 90, r.hit.y + b * 90); ctx.stroke(); }
-      drawStick(ctx, x, y, u, v, p * .9); const c = p > 75 ? C.red : p > 40 ? C.yellow : C.accent; rect(ctx, 150, 1007, 200, 16, 8, '#0009'); rect(ctx, 150, 1007, 2 * p, 16, 8, c);
-    } else if (stick) drawStick(ctx, x, y, stick[0], stick[1], stick[2]); else if (on) label(ctx, s.hand ? 'Weiße verschieben oder zurückziehen und loslassen' : 'Zurückziehen und loslassen', 250, 1016, 20, C.text, true);
-  });
-  touch(st, {
-    down: (a, b) => { if (!on) return; const x = a - 35, y = b - 35, [u, v] = spot(); if (s.hand && Math.hypot(x - u, y - v) < 48) place = true; else from = [x, y]; },
-    move: (a, b, held) => {
-      if (!held) return; const x = a - 35, y = b - 35;
-      if (place) cue = [clamp(Math.round(x), R, W - R), clamp(Math.round(y), s.n ? R : 750, H - R)];
-      else if (from) { const u = from[0] - x, v = from[1] - y, l = Math.hypot(u, v); aim = l < 14 ? null : [u / l, v / l, clamp((l - 8) / 3.4, 3, 100)]; }
-    },
-    up: a => {
-      const go = aim; aim = from = null; if (place) { place = false; return; } if (!go || a === null || !on) return;
-      if (s.hand && !free(s, ...cue)) return st.note('Hier liegt eine Kugel', 285, 520, '#ff9db3', 44);
-      on = false; stick = [go[0], go[1], go[2] * .9]; play([...(s.hand ? cue : [0, 0]), Math.round(go[0] * 1000), Math.round(go[1] * 1000), Math.round(go[2])].join());
-    },
-  });
-  return { show: n => { s = n; }, destroy: st.stop,
-    turn: (n, a) => { s = n; on = a; stick = null; if (n.hand && !place && !free(n, ...cue)) { cue = [250, 770]; for (let i = 0; i < 60 && !free(n, ...cue); i++) cue = [60 + (i * 97) % 380, 780 + (i * 53) % 180]; } },
-    async move(p, m, n, mine, rules) {
-      const v = m.split(',').map(Number), l = Math.hypot(v[2], v[3]), u = [v[2] / l, v[3] / l], rec = []; s = p; if (p.hand) cue = [v[0], v[1]];
-      const back = v[4] * .9; if (!mine) await tween(520, q => { stick = [...u, back * q]; }, ease.inOut); await tween(90, q => { stick = [...u, back * (1 - q)]; }, ease.in); stick = null;
-      rules.apply(p, m, rec); view = { f: rec[0], k: (p.hand ? [{ k: 0 }, ...p.balls.filter(b => b.k)] : p.balls).map(b => b.k), sink: {} };
-      await film(rec, (f, i, old) => { view.f = f; if (old) f.forEach((b, j) => { if (b[2] && !old[j]?.[2]) st.burst(b[0] + 35, b[1] + 35, BALL[view.k[j] % 8] || '#fff', 22, 380, 500); }); }, 1.5);
-      if (!n.end) { if (n.foul) st.note(mine ? 'Foul! Der Gegner darf setzen' : 'Foul! Du darfst die Weiße setzen', 285, 500, '#ff9db3', 34); else if (p.own === null && n.own !== null) st.note(`Du spielst die ${(side === 0 ? n.own : 1 - n.own) ? 'Halben' : 'Vollen'}`, 285, 500, C.yellow, 44); else if (n.sunk.length && n.turn === p.turn) st.note('Nochmal!', 285, 500, C.yellow, 60); }
-      await wait(n.foul || n.sunk.length ? 900 : 200); s = n; view = null;
-    } };
-}
 
 export function hockey(el, { side, play, link }) {
   // Bildschirm: Mitte 0/0, meine Hälfte unten (y > 0). mode: mine = ich rechne den Puck, away = er ist beim Gegner

@@ -1,30 +1,61 @@
 import { ints, pick, rng } from './util.js';
-// Tiere stapeln: kleine Starrkörper-Physik. Jedes Tier ist ein konvexes Vieleck (y nach unten).
+// Tiere stapeln: kleine Starrkörper-Physik. Jedes Tier hat seine echte Form (y nach unten).
+// Umriss (rundherum, alle schauen nach links). Daraus entstehen die Zeichnung und die Physik.
 export const KINDS = {
-  elephant: [[-34, -22], [-20, -30], [18, -30], [34, -20], [34, 26], [-34, 26]],
-  pig: [[-26, -8], [-15, -20], [15, -20], [26, -8], [26, 8], [18, 20], [-18, 20], [-26, 8]],
-  turtle: [[-30, 14], [-24, -4], [-10, -16], [10, -16], [24, -4], [30, 14]],
-  croc: [[-48, -9], [-30, -13], [44, -9], [48, 0], [44, 12], [-44, 12]],
-  bear: [[-20, -30], [20, -30], [27, -4], [24, 30], [-24, 30], [-27, -4]],
-  penguin: [[-9, -28], [9, -28], [17, -8], [17, 28], [-17, 28], [-17, -8]],
-  hippo: [[-38, -14], [-26, -22], [26, -22], [38, -12], [38, 22], [-34, 22]],
-  cat: [[-22, -20], [22, -20], [24, 0], [20, 22], [-20, 22], [-24, 0]],
+  elephant: [[-44, 31], [-47, 10], [-43, -11], [-33, -23], [-20, -26], [-6, -34], [14, -36], [32, -30], [42, -16], [44, 4], [39, 18], [38, 36], [21, 36], [19, 19], [3, 18], [-1, 22], [-3, 36], [-20, 36], [-22, 14], [-30, 9], [-34, 18], [-33, 31]],
+  pig: [[-41, -3], [-41, 9], [-32, 13], [-24, 16], [-22, 29], [-10, 29], [-8, 18], [11, 18], [13, 29], [25, 29], [28, 13], [34, 1], [30, -14], [17, -23], [-5, -24], [-15, -21], [-21, -31], [-29, -20], [-33, -8]].reverse(),
+  turtle: [[-43, 0], [-46, -8], [-40, -16], [-31, -14], [-25, -8], [-19, -18], [-5, -27], [11, -27], [25, -18], [33, -1], [42, 7], [31, 9], [28, 19], [15, 19], [13, 10], [-10, 10], [-12, 19], [-25, 19], [-28, 7], [-35, 5]],
+  croc: [[-57, 6], [-58, -2], [-36, -7], [-31, -15], [-22, -14], [-17, -9], [-3, -13], [17, -12], [35, -6], [60, 3], [36, 9], [27, 11], [26, 20], [13, 20], [11, 11], [-8, 11], [-10, 20], [-23, 20], [-24, 10], [-38, 9]],
+  giraffe: [[-31, -42], [-31, -50], [-17, -59], [-8, -57], [-5, -45], [3, -13], [24, -11], [30, -1], [29, 50], [18, 50], [16, 13], [-2, 13], [-4, 50], [-15, 50], [-16, 4], [-14, -13], [-18, -38], [-27, -38]],
+  hippo: [[-47, 6], [-46, -14], [-34, -22], [-27, -30], [-19, -24], [-3, -28], [22, -27], [38, -17], [43, 1], [39, 14], [37, 27], [21, 27], [19, 17], [-4, 18], [-6, 27], [-22, 27], [-24, 14], [-39, 13]],
+  penguin: [[-25, -20], [-14, -28], [-6, -36], [6, -36], [14, -27], [16, -12], [25, 8], [17, 7], [17, 22], [20, 36], [-20, 36], [-17, 22], [-18, 8], [-24, 9], [-16, -11], [-14, -19]],
+  cat: [[-37, -4], [-37, -30], [-28, -22], [-21, -22], [-13, -30], [-13, -11], [17, -12], [25, -24], [24, -37], [34, -37], [36, -20], [30, -3], [31, 26], [19, 26], [17, 9], [-6, 10], [-8, 26], [-20, 26], [-22, 5], [-32, 3]],
+  bear: [[-47, 3], [-47, -7], [-37, -16], [-32, -27], [-22, -23], [-6, -28], [18, -31], [36, -20], [42, 0], [38, 30], [21, 30], [19, 13], [-3, 13], [-5, 30], [-22, 30], [-24, 9], [-36, 9]],
 };
-const NAMES = Object.keys(KINDS), H = .7071067811865476;
+export const NAMES = Object.keys(KINDS); const H = .7071067811865476;
 export const TURN = [[1, 0], [H, H], [0, 1], [-H, H], [-1, 0], [-H, -H], [0, -1], [H, -H]];
-export const BASE = { w: 130, top: 0 }, LIMIT = 24, DROP = 70;
+export const BASE = { w: 130, top: 0 }, LIMIT = 24, DROP = 84;
 const FLOOR = [[-130, 0], [130, 0], [130, 40], [-130, 40]];
 const MASS = {};
 for (const k of NAMES) { // Fläche, Trägheit; Vielecke auf den Schwerpunkt verschieben
   let a = 0, cx = 0, cy = 0, p = KINDS[k];
   const each = f => p.forEach((u, i) => { const v = p[(i + 1) % p.length]; f(u, v, u[0] * v[1] - u[1] * v[0]); });
   each((u, v, c) => { a += c / 2; cx += (u[0] + v[0]) * c / 6; cy += (u[1] + v[1]) * c / 6; });
-  p = KINDS[k] = p.map(([x, y]) => [x - cx / a, y - cy / a]);
+  p = KINDS[k] = p.map(([x, y]) => [x - cx / a, y - cy / a]); p.move = [cx / a, cy / a];
   let j = 0;
   each((u, v, c) => { j += c * (u[0] * u[0] + u[0] * v[0] + v[0] * v[0] + u[1] * u[1] + u[1] * v[1] + v[1] * v[1]) / 12; });
   MASS[k] = { im: 1000 / a, ii: 1000 / j };
 }
-const world = b => b.k ? KINDS[b.k].map(([x, y]) => [b.x + x * b.c - y * b.s, b.y + x * b.s + y * b.c]) : FLOOR;
+// Die Physik braucht Teile ohne Einbuchtungen: Umriss in Dreiecke schneiden, dann wieder zu möglichst großen Teilen verbinden.
+const turn3 = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+const bulgy = p => p.every((q, i) => turn3(q, p[(i + 1) % p.length], p[(i + 2) % p.length]) > 1e-9);
+function split(outline) {
+  const rest = [...outline], out = [];
+  while (rest.length > 3) {
+    const n = rest.length; let cut = -1, best = -1;
+    for (let i = 0; i < n; i++) {
+      const a = rest[(i + n - 1) % n], b = rest[i], c = rest[(i + 1) % n], area = turn3(a, b, c); if (area <= 0) continue;
+      if (rest.some(q => q !== a && q !== b && q !== c && turn3(a, b, q) >= 0 && turn3(b, c, q) >= 0 && turn3(c, a, q) >= 0)) continue;
+      const e = (c[0] - a[0]) * (c[0] - a[0]) + (c[1] - a[1]) * (c[1] - a[1]); if (cut < 0 || e < best) { best = e; cut = i; }
+    }
+    out.push([rest[(cut + n - 1) % n], rest[cut], rest[(cut + 1) % n]]); rest.splice(cut, 1);
+  }
+  out.push(rest);
+  merge: for (;;) {
+    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+      const A = out[i], B = out[j];
+      for (let k = 0; k < A.length; k++) {
+        const u = A[k], v = A[(k + 1) % A.length], m = B.indexOf(v); if (m < 0 || B[(m + 1) % B.length] !== u) continue;
+        const one = [...A.slice(k + 1), ...A.slice(0, k + 1)], two = [...B.slice(m + 1), ...B.slice(0, m + 1)], all = [...one, ...two.slice(1, -1)];
+        if (bulgy(all)) { out.splice(j, 1); out[i] = all; continue merge; }
+      }
+    }
+    return out;
+  }
+}
+export const PARTS = Object.fromEntries(NAMES.map(k => [k, split(KINDS[k]).map(p => { const x = p.reduce((a, q) => a + q[0], 0) / p.length, y = p.reduce((a, q) => a + q[1], 0) / p.length; return { p, x, y, r: Math.sqrt(Math.max(...p.map(q => (q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y)))) }; })]));
+const outline = b => KINDS[b.k].map(([x, y]) => [b.x + x * b.c - y * b.s, b.y + x * b.s + y * b.c]);
+const world = b => b.k ? PARTS[b.k].map(q => ({ p: q.p.map(([x, y]) => [b.x + x * b.c - y * b.s, b.y + x * b.s + y * b.c]), x: b.x + q.x * b.c - q.y * b.s, y: b.y + q.x * b.s + q.y * b.c, r: q.r })) : [{ p: FLOOR, x: 0, y: 20, r: 137 }];
 function axis(A, B) {
   let best = -1e9, at = 0;
   for (let i = 0; i < A.length; i++) {
@@ -56,7 +87,7 @@ function touch(A, B) { // Berührpunkte, Normale zeigt von A nach B
   }
   return [u, v].map(z => ({ x: z[0], y: z[1], d: -((z[0] - p[0]) * nx + (z[1] - p[1]) * ny), nx: flip ? -nx : nx, ny: flip ? -ny : ny })).filter(z => z.d >= 0);
 }
-export const topOf = bodies => Math.min(0, ...bodies.flatMap(b => world(b).map(p => p[1])));
+export const topOf = bodies => Math.min(0, ...bodies.flatMap(b => outline(b).map(p => p[1])));
 export function settle(start, rec) {
   const floor = { x: 0, y: 0, c: 1, s: 0, vx: 0, vy: 0, w: 0, im: 0, ii: 0 };
   const bodies = start.map(b => ({ ...b, vx: 0, vy: b.vy || 0, w: 0, ...MASS[b.k] })), all = [floor, ...bodies];
@@ -66,8 +97,8 @@ export function settle(start, rec) {
     const shapes = all.map(world), hits = [];
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const A = all[i], B = all[j];
-      if (i && (A.x - B.x) * (A.x - B.x) + (A.y - B.y) * (A.y - B.y) > 11000) continue;
-      for (const c of touch(shapes[i], shapes[j])) {
+      if (i && (A.x - B.x) * (A.x - B.x) + (A.y - B.y) * (A.y - B.y) > 15200) continue;
+      for (const P of shapes[i]) for (const Q of shapes[j]) if ((P.x - Q.x) * (P.x - Q.x) + (P.y - Q.y) * (P.y - Q.y) < (P.r + Q.r) * (P.r + Q.r)) for (const c of touch(P.p, Q.p)) {
         const ax = c.x - A.x, ay = c.y - A.y, bx = c.x - B.x, by = c.y - B.y, k = (nx, ny) => { const ra = ax * ny - ay * nx, rb = bx * ny - by * nx; return 1 / (A.im + B.im + ra * ra * A.ii + rb * rb * B.ii); };
         hits.push({ ...c, A, B, ax, ay, bx, by, mn: k(c.nx, c.ny), mt: k(-c.ny, c.nx), pn: 0, pt: 0, bias: Math.min(2, .18 * Math.max(0, c.d - .4)) });
       }

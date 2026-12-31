@@ -58,7 +58,7 @@ export function stage(el, w0, h0, draw, { tall = 1, wide = 1 } = {}) {
       ctx.globalAlpha = 1;
     }
   })();
-  return { cv, get w() { return w; }, get h() { return h; }, get box() { return B; },
+  return { cv, fit: (a, b) => { if (a !== w0 || b !== h0) { w0 = a; h0 = b; measure(); } }, get w() { return w; }, get h() { return h; }, get box() { return B; },
     at: e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * B.w + B.x0, (e.clientY - b.top) / b.height * B.h + B.y0]; },
     burst: (x, y, c, n = 14, v = 130, g = 260) => { for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = v * (.3 + Math.random()); sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - v * .3, g, c, r: 2 + Math.random() * 3, t: 0, life: .4 + Math.random() * .4 }); } },
     note: (text, x, y, c = C.text, size = 26) => notes.push({ text, x: clamp(x, 60, w - 60), y, c, size, t: 0 }),

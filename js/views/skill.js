@@ -3,7 +3,6 @@ import { arrow, C, clamp, dot, ease, frame, label, lerp, play as film, poly, rec
 import { R, RING } from '../rules/darts.js';
 import { CUPS } from '../rules/cups.js';
 import { FULL, force } from '../rules/hammer.js';
-import { flight } from '../rules/pong.js';
 import { PINS } from '../rules/bowling.js';
 
 const hint = (ctx, text, x, y, t) => { ctx.globalAlpha = .65 + .3 * Math.sin(t * 3); label(ctx, text, x, y, 16, C.text, true); ctx.globalAlpha = 1; };
@@ -149,56 +148,6 @@ export function hammer(el, { side, play }) {
       st.note(f === 0 ? 'Daneben!' : m >= 96 ? 'Volltreffer!' : f > 18 ? 'Stark!' : `+${f} %`, X[i], 100 + off(), f ? C.yellow : '#ff9d8c');
       await tween(110, q => { deep[who] = lerp(p.deep[who], n.deep[who], q); }); s = n;
       await wait(180); await tween(320, q => { swing[i] = 1 - q; }, ease.inOut); await wait(250);
-    } };
-}
-
-export function pong(el, { side, play }) {
-  let s = null, on = false, me = 0, vel = 0, foe = 0, ball = null, run = 0, trail = [];
-  const flip = side ? -1 : 1, Y = d => lerp(st.h - 75, 105, d), SX = (x, d) => 180 + x * lerp(1.45, .82, d);
-  // k: 0 = Schläger, 1 = Gegenseite. Ball springt einmal auf dem Tisch auf.
-  const high = k => (k < .64 ? Math.sin((k / .64 * .8 + .2) * Math.PI) * 46 : Math.sin((k - .64) / .5 * Math.PI) * 34);
-  const bat = (ctx, x, d, c) => { const z = lerp(1, .6, d), y = Y(d); ctx.save(); ctx.translate(SX(x, d), y); ctx.scale(z, z); rect(ctx, -6, 14, 12, 34, 5, '#c98d4e'); ctx.beginPath(); ctx.ellipse(0, 0, 29, 27, 0, 0, 7); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#0003'; ctx.stroke(); ctx.restore(); };
-  const st = stage(el, 360, 500, (ctx, t, dt, B) => {
-    const H = st.h; scene(ctx, B, '#134653'); ctx.fillStyle = '#ffffff08'; ctx.fillRect(B.x0, B.y0, B.w, 70 - B.y0);
-    const q = (x, d) => [180 + x * lerp(1.5, .85, d), Y(d)];
-    poly(ctx, [q(-108, .04), q(108, .04), q(108, .96), q(-108, .96)].map(([x, y]) => [x, y + 12]), '#0a1c30'); poly(ctx, [q(-108, .04), q(108, .04), q(108, .96), q(-108, .96)], '#2a68a8', '#fff', 4);
-    ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(...q(0, .04)); ctx.lineTo(...q(0, .96)); ctx.stroke();
-    if (ball && ball.d < .5) foe = lerp(foe, 0, dt * 2); else if (ball) foe = lerp(foe, ball.x, dt * 8);
-    bat(ctx, foe, 1.02, SIDE[1 - side]);
-    const net = () => { const [a, y] = q(-116, .5), [b] = q(116, .5); rect(ctx, a, y - 24, b - a, 26, 2, '#ffffff33', '#fff', 2); };
-    const drawBall = () => { if (!ball) return; const x = SX(ball.x, ball.d), y = Y(ball.d), z = lerp(1, .62, ball.d); if (ball.d > -.05 && ball.d < 1.05) { ctx.beginPath(); ctx.ellipse(x, y, 8 * z, 4 * z, 0, 0, 7); ctx.fillStyle = '#0005'; ctx.fill(); } trail.push([x, y - ball.h * z]); if (trail.length > 7) trail.shift(); trail.forEach(([a, b], i) => { ctx.globalAlpha = i / 22; dot(ctx, a, b, 9 * z * i / 7, '#fff'); }); ctx.globalAlpha = 1; dot(ctx, x, y - ball.h * z, 9 * z, '#fff', '#d5dde2', 1.5); };
-    if (ball && ball.d > .5) { drawBall(); net(); } else net();
-    bat(ctx, me, 0, SIDE[side]);
-    if (ball && ball.d <= .5) drawBall();
-    if (on && s && !s.ball) { dot(ctx, SX(me, 0), Y(0) - 38 - Math.abs(Math.sin(t * 4)) * 12, 9, '#fff'); hint(ctx, 'Tippe zum Aufschlag', 180, H - 18, t); }
-    if (s) { label(ctx, s.score[side], 26, H - 28, 34, SIDE[side]); label(ctx, s.score[1 - side], 32, 96, 34, SIDE[1 - side]); }
-    vel *= Math.exp(-dt * 9);
-  }, { tall: 1.9 });
-  const track = x => { const v = clamp((x - 180) / 1.45, -115, 115); vel = clamp(vel + (v - me) * 1.4, -100, 100); me = v; };
-  touch(st, { down: x => track(x), move: x => track(x), up: () => { if (on && s && !s.ball) { on = false; play(`${Math.round(clamp(-me * .7, -90, 90)) * flip},20`); } } });
-  const fly = async (from, to, ms, toMe, end, token) => {
-    let t = 0, last = performance.now();
-    while (t < end) { const now = await frame(); if (token !== run) return false; t += Math.min(60, now - last) / ms; last = now; const k = Math.min(t, end); ball = { x: lerp(from, to, k), d: toMe ? 1 - k : k, h: k > 1 ? high(1) * (1 - (k - 1) * 4) : high(k) }; }
-    return true;
-  };
-  return { show: n => { s = n; if (!n.ball) ball = null; }, destroy: () => { run++; st.stop(); },
-    async turn(n, a) {
-      s = n; on = a; const token = ++run;
-      if (!a || !n.ball) return;
-      const from = n.ball.from * flip, to = n.ball.to * flip;
-      if (!await fly(from, to, flight(n), true, 1, token)) return;
-      if (Math.abs(me - to) < 27) {
-        const steer = (to - me) / 27 * 85 + vel * .5;
-        st.burst(SX(to, 0), Y(0) - 14, C.accent, 7, 80); on = false;
-        play(`${Math.round(clamp(steer, -96, 96)) * flip},${Math.round(clamp(22 + Math.abs(vel) * .7 + n.rally * 1.5, 0, 100))}`);
-      } else { if (!await fly(from, to, flight(n), true, 1.2, token) && token !== run) return; on = false; play('m'); }
-    },
-    async move(p, m, n, mine) {
-      const token = ++run;
-      if (m === 'm') {
-        if (!mine && p.ball) { const f = p.ball.from * flip, to = p.ball.to * flip; let k = 1; await tween(180, q => { k = 1 + q * .2; ball = { x: lerp(f, to, k), d: k, h: 20 * (1 - q) }; }, ease.line); foe = to > 0 ? to - 45 : to + 45; }
-        st.note(mine ? 'Punkt für den Gegner' : 'Punkt für dich!', 180, st.h * .52, mine ? '#ff9d8c' : C.yellow, 26); ball = null; trail = []; s = n; await wait(800);
-      } else if (mine) { s = n; await fly(n.ball.from * flip, n.ball.to * flip, flight(n), false, 1, token); } else { foe = n.ball.from * flip; st.burst(SX(foe, 1), Y(1) - 10, C.accent, 5, 60); s = n; }
     } };
 }
 

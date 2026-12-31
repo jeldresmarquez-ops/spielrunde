@@ -62,7 +62,7 @@ export function ships(el, { side, play }) {
     },
     up: () => {
       if (!drag) return; const { i, moved, to, at } = drag, put = v => { const l = list.map((o, j) => (j === i ? v : o)); return fleet(l) && (list = l, true); }; drag = null;
-      if (moved) { if (!put(to)) st.note('Schiffe dürfen sich nicht berühren', 180, 220, '#ff9db3', 17); return; }
+      if (moved) { if (!put(to)) st.note('Hier liegt schon ein Schiff', 180, 220, '#ff9db3', 17); return; }
       const c = cellsOf(list[i], SHIPS[i])[at], down = 1 - (list[i] & 1);
       for (const d of [at, 0, 1, 2, 3]) { const x = c % N - (down ? 0 : d), y = (c >> 3) - (down ? d : 0); if (d < SHIPS[i] && x >= 0 && y >= 0 && put((y * N + x) * 2 + down)) return; }
       st.note('Hier ist kein Platz zum Drehen', 180, 220, '#ff9db3', 18);

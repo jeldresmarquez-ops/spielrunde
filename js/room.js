@@ -8,8 +8,7 @@ import { hash } from './rules/util.js';
 import { goodFace } from './profile.js';
 import { cupEnd, cupGame, cupGames, goodCup, newCup } from './cup.js';
 
-const PROTO = 2, NEXT = 3; // 3 = Turnier oder neue Spiele, das können Versionen vor 3.1 nicht
-const NEW = ['ships', 'checkers', 'cards', 'pool', 'hockey', 'snake'];
+export const PROTO = 4; // Erhöhen, sobald sich Regeln oder Züge ändern. Verschiedene Nummern spielen nicht zusammen.
 export const CHAT_MAX = 140;
 const KEEP = 12;
 const goodChat = c => c === undefined || (Array.isArray(c) && c.length <= KEEP && c.every(m => m && Number.isInteger(m.n) && typeof m.t === 'string' && m.t.length <= CHAT_MAX));
@@ -63,7 +62,7 @@ export class Room {
   static host(game, name, opts, size = 0) {
     const code = newCode(), cup = size ? newCup(size, game) : undefined; if (cup) game = cupGame(code, cup, 1);
     return new Room({ code, role: 0, theirs: null,
-      mine: { v: cup || NEW.includes(game) ? NEXT : PROTO, pid: newId(), name, game, cup, seq: Date.now(), round: 1, moves: [], score: [0, 0], guest: null } }, opts);
+      mine: { v: PROTO, pid: newId(), name, game, cup, seq: Date.now(), round: 1, moves: [], score: [0, 0], guest: null } }, opts);
   }
   static join(code, name, opts) {
     return new Room({ code, role: 1, theirs: null,
@@ -173,7 +172,7 @@ export class Room {
   }
 
   valid(r) {
-    if (r.v !== PROTO && r.v !== NEXT) { this.error = 'version'; this.onChange(this); return false; }
+    if (r.v !== PROTO) { this.error = 'version'; this.onChange(this); return false; }
     return !!Object.hasOwn(RULES, r.game) && Array.isArray(r.moves) && Number.isInteger(r.round) && r.round > 0 && Number.isFinite(r.seq)
       && (r.cup ? goodCup(r.cup) && r.cup.log.length === r.round - r.cup.start && r.game === cupGame(this.code, r.cup, r.round) && (!this.mine.game || this.mine.cup?.n === r.cup.n) : !this.mine.cup && (!this.mine.game || r.game === this.mine.game)) && goodChat(r.chat)
       && Array.isArray(r.score) && r.score.length === 2 && r.score.every(Number.isFinite)

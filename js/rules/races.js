@@ -56,6 +56,43 @@ export const gravity = { ...race('Meter', (level, r) => 0, [140, 330, 620], [50,
 // Der Bot läuft genauso schnell wie der Spieler und scheitert nach seiner Strecke.
 const plain = gravity.bot;
 gravity.bot = (level, r) => { const { score } = plain(level, r); let t = 0; for (let m = 0; m < score; m += 5) t += 5 / gravity.speed(m); return { score, time: t }; };
+// Flappy Jump: Ein Basketball mit Flügeln fliegt durch schräge Ringe. Er muss jeden Ring von oben nach unten durchqueren.
+// Feld 460 hoch, alles in Bildpunkten und Sekunden. Beide fliegen gleich schnell nach rechts.
+export const flappy = { race: true, unit: 'Ringe', one: 'Ring', time: 1e9, sudden: true, H: 460, R: 17, G: 1050, UP: 365, DT: 1 / 120,
+  bot: (level, r) => ({ score: Math.max(2, Math.round([3, 8, 20][level] + bell(r) * [1.5, 3, 5][level])), time: 1e9 }),
+  speed: n => Math.min(180, 105 + n * 1.8),
+  hoops(seed) {
+    const r = rng(seed), out = []; let at = 330, y = 250;
+    return i => { while (out.length <= i) { const n = out.length; y = Math.max(150, Math.min(350, y + (r() * 2 - 1) * Math.min(125, 60 + n * 5))); const half = Math.max(44, 70 - n * .6), s = (r() * 2 - 1) * Math.min(.6, n * .04); out.push({ x: at, y, w: half / Math.sqrt(1 + s * s), s }); at += 265 + r() * 60 + Math.min(70, n * 3); } return out[i]; };
+  },
+  // Ein Rechenschritt. b: { x, y, v, n nächster Ring }. Gibt 'pass', 'fail' oder '' zurück.
+  step(b, hoop, dt = 1 / 120) {
+    const oy = b.y, ox = b.x; b.v += this.G * dt; b.y += b.v * dt; b.x += this.speed(b.n) * dt;
+    if (b.y < this.R) { b.y = this.R; b.v = Math.max(0, b.v); }
+    if (b.y > this.H - this.R) return 'fail';
+    for (const k of [-1, 1]) { // Rand des Rings: Ball prallt ab
+      const ax = b.x - hoop.x - k * hoop.w, ay = b.y - hoop.y - k * hoop.w * hoop.s, dd = ax * ax + ay * ay, min = this.R + 3;
+      if (dd < min * min && dd) { const d = Math.sqrt(dd), ny = ay / d; if (b.v * ny < 0) b.v = -b.v * .45 * Math.abs(ny); b.y += ny * (min - d) * .6; }
+    }
+    const was = oy - hoop.y - (ox - hoop.x) * hoop.s, now = b.y - hoop.y - (b.x - hoop.x) * hoop.s;
+    if (was < 0 && now >= 0 && Math.abs(b.x - hoop.x) < hoop.w) { b.n++; return 'pass'; }
+    return b.x > hoop.x + hoop.w + this.R ? 'fail' : '';
+  },
+  // Flugplan für den Bot: Wann muss er flattern, um den nächsten Ring zu treffen? Liste von Schritten oder null.
+  plan(b, hoop, every = 12) {
+    const seen = new Set(), go = (p, t, list) => {
+      const key = `${t}:${Math.round(p.y / 5)}:${Math.round(p.v / 30)}`; if (seen.has(key)) return null; seen.add(key);
+      const want = hoop.y - (hoop.x - p.x > 120 ? 45 : 25), flap = p.y > want;
+      for (const f of flap ? [true, false] : [false, true]) {
+        const q = { ...p }; if (f) q.v = -this.UP; let end = '';
+        for (let i = 0; i < every && !end; i++) end = this.step(q, hoop);
+        const l = f ? [...list, t] : list; if (end === 'pass') { if (q.y < 370) return l; continue; } if (end === 'fail') continue;
+        const e = go(q, t + every, l); if (e) return e;
+      }
+      return null;
+    };
+    return go(b, 0, []);
+  } };
 // Snake-Duell: Jeder hat sein eigenes Feld mit denselben Äpfeln. Jeder Apfel macht die Schlange des anderen länger.
 export const snake = { race: true, unit: 'Äpfel', one: 'Apfel', time: 1e9, sudden: true, W: 15, H: 17,
   // Ab so vielen eigenen Äpfeln passt der Bot nicht mehr auf. Seinen Lauf rechnet die Anzeige.

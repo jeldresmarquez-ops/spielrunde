@@ -1,15 +1,14 @@
 import { ints, pick, shuffle } from './util.js';
 // Schiffe versenken auf 8 × 8. Erst stellt jeder auf ("p" + fünfmal Feld*2+hochkant), dann wird geschossen (Feld 0–63).
-// Schiffe berühren sich nicht, auch nicht über Eck. Wer trifft, schießt noch einmal.
+// Schiffe dürfen direkt nebeneinander liegen, nur nicht übereinander. Wer trifft, schießt noch einmal.
 export const N = 8, SHIPS = [4, 3, 3, 2, 2];
 export const cellsOf = (v, len) => { const c = v >> 1, x = c % N, y = Math.floor(c / N), down = v & 1; return (down ? y : x) + len > N ? null : Array.from({ length: len }, (_, i) => c + i * (down ? N : 1)); };
-export const around = cells => { const out = new Set(); for (const c of cells) for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) { const x = c % N + dx, y = Math.floor(c / N) + dy; if (x >= 0 && y >= 0 && x < N && y < N) out.add(y * N + x); } return out; };
 export function fleet(list) {
   const out = [], shut = new Set();
   for (let i = 0; i < SHIPS.length; i++) {
     const cells = cellsOf(list[i], SHIPS[i]);
     if (!cells || cells.some(c => shut.has(c))) return null;
-    for (const c of around(cells)) shut.add(c);
+    for (const c of cells) shut.add(c);
     out.push(cells);
   }
   return out;
@@ -26,8 +25,6 @@ export function apply(s, m) {
   const foe = 1 - s.turn, shots = s.shots[foe];
   if (!s.fleets[0] || !s.fleets[1] || !Number.isInteger(m) || m < 0 || m >= N * N || shots.includes(m)) return null;
   const ship = s.fleets[foe].find(f => f.includes(m)), next = [...shots, m];
-  // Rund um ein versenktes Schiff ist sicher Wasser.
-  if (ship?.every(c => next.includes(c))) for (const c of around(ship)) if (!next.includes(c)) next.push(c);
   return { ...s, shots: s.shots.map((o, i) => (i === foe ? next : o)), turn: ship ? s.turn : foe, hit: ship ? (ship.every(c => next.includes(c)) ? 2 : 1) : 0 };
 }
 export const result = s => { for (const i of [0, 1]) if (s.fleets[i] && sunk(s.fleets[i], s.shots[i]).length === SHIPS.length) return { winner: 1 - i, why: 'fleet' }; return null; };

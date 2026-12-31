@@ -91,12 +91,12 @@ export class Friends {
     if (m.k !== 'add' || !goodId(m.id) || !goodName(m.name) || !(m.photo === '' || goodFace(m.photo))) return;
     if (!(Math.abs(Date.now() - m.t) < 864e5)) return; // uralte Karte
     if (this.db.friends.some(f => f.id === m.id)) return this.send(m.id, 'hi');
-    if (this.db.friends.length < MAX && this.meet(m.id, m.name, m.photo)) this.onMeet(this.db.friends[0]);
+    if (this.db.friends.length < MAX && this.meet(m.id, m.name, m.photo, true)) this.onMeet(this.db.friends[0]);
   }
   // Einen gescannten Freundes-Code annehmen. true, wenn der Freund neu ist.
   add({ id, secret, name }) {
     if (!goodId(id) || !goodSecret(secret) || !this.id || id === this.id) return false;
-    const fresh = !this.db.friends.some(f => f.id === id) && this.meet(id, name, '');
+    const fresh = !this.db.friends.some(f => f.id === id) && this.meet(id, name, '', true);
     const f = this.db.friends.find(x => x.id === id); f.knock = secret; this.save(); this.knock(f); this.onChange();
     return fresh;
   }
@@ -106,8 +106,10 @@ export class Friends {
     this.net.publish(box.topic, await seal(box.key, { k: 'add', t: Date.now(), id: this.id, name: this.db.name, photo: this.db.photo }));
   }
   // Nach einem gemeinsamen Spiel: merken oder auffrischen
-  meet(id, name, photo) {
+  // Gelöschte Freunde kommen durch ein Spiel nicht zurück, nur durch den persönlichen Code.
+  meet(id, name, photo, again = false) {
     if (!goodId(id) || !this.id || id === this.id) return false;
+    const gone = this.db.gone || []; if (gone.includes(id)) { if (!again) return false; this.db.gone = gone.filter(x => x !== id); }
     const old = this.db.friends.find(f => f.id === id);
     if (old && old.name === name && (!photo || old.photo === photo)) return false;
     if (old) Object.assign(old, { name, photo: photo || old.photo, at: Date.now() });
@@ -119,7 +121,7 @@ export class Friends {
     this.send(id, 'bye');
     const l = this.links.get(id); this.links.delete(id);
     if (l?.from) this.net.unsubscribe(l.from);
-    this.db.friends = this.db.friends.filter(f => f.id !== id);
+    this.db.friends = this.db.friends.filter(f => f.id !== id); this.db.gone = [id, ...(this.db.gone || []).filter(x => x !== id)].slice(0, 100);
     this.save(); this.onChange();
   }
 
