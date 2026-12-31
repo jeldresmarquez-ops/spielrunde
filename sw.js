@@ -2,7 +2,7 @@
 // Die App-Dateien liegen in einem festen Cache und werden immer von dort geladen.
 // Neue Versionen kommen nur an, wenn man in der App auf „Nach Updates suchen“ → „Jetzt aktualisieren“ tippt.
 // VERSION muss zu VERSION in js/app.js passen – bei jedem Update beide erhöhen.
-const VERSION = 'sr-v3.3.0';
+const VERSION = 'sr-v3.4.0';
 const APP_CACHE = 'sr-app';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/led.css',
@@ -12,7 +12,7 @@ const SHELL = [
   'js/rules/ludo.js', 'js/rules/mancala.js', 'js/rules/memory.js', 'js/rules/minigolf.js', 'js/rules/pong.js',
   'js/rules/races.js', 'js/rules/ships.js', 'js/rules/checkers.js', 'js/rules/cards.js', 'js/rules/pool.js', 'js/rules/hockey.js', 'js/rules/strokes.js', 'js/rules/ttt.js', 'js/rules/util.js', 'js/views/art.js',
   'js/views/board.js', 'js/views/chess.js', 'js/views/field.js', 'js/views/four.js', 'js/views/kit.js',
-  'js/views/race.js', 'js/views/skill.js', 'js/views/tabletop.js', 'js/views/arcade.js', 'js/views/flat.js', 'js/views/teach.js', 'js/peer.js', 'js/haptic.js', 'js/group.js', 'js/views/pool.js',
+  'js/views/race.js', 'js/views/skill.js', 'js/views/tabletop.js', 'js/views/arcade.js', 'js/views/flat.js', 'js/views/teach.js', 'js/peer.js', 'js/push.js', 'js/haptic.js', 'js/group.js', 'js/views/pool.js',
   'js/rules/soccer.js', 'js/rules/boxes.js', 'js/rules/cornhole.js',
   'icons/kreuz-64.png', 'icons/kreuz-192.png', 'icons/kreuz-512.png', 'icons/kreuz-maskable-512.png', 'icons/kreuz-180.png',
 ];
@@ -63,4 +63,21 @@ self.addEventListener('fetch', e => {
     e.respondWith(cacheFirst(req));
     return;
   }
+});
+
+// Mitteilung vom PC nach einem Update. Aktualisiert wird erst, wenn man darauf tippt und zustimmt.
+self.addEventListener('push', e => {
+  e.waitUntil((async () => {
+    let v = '';
+    try { v = (await (await fetch('sw.js?check=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(4000) })).text()).match(/VERSION = 'sr-v([^']+)'/)?.[1] || ''; } catch { /* ohne Nummer */ }
+    await self.registration.showNotification('Neues Update für Game Time', { body: `${v ? `Version ${v}` : 'Eine neue Version'} ist da. Tippe hier zum Aktualisieren.`, icon: 'icons/kreuz-192.png', badge: 'icons/kreuz-64.png', tag: 'update', renotify: true, lang: 'de' });
+  })());
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const [c] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (!c) return self.clients.openWindow('./?update');
+    c.postMessage('update'); return c.focus();
+  })());
 });

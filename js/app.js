@@ -1,4 +1,5 @@
 import { net } from './net.js';
+import { canPush, denied, pushOff, pushOn, pushReady, renew } from './push.js';
 import { points, SIZES } from './cup.js';
 import { BotRoom, CHAT_MAX, LEVELS, Room, cleanCode, CODE_LENGTH, PROTO } from './room.js';
 import { GROUP, GroupRoom } from './group.js';
@@ -12,7 +13,7 @@ import { badge, decode, svg } from './qr.js';
 import { ACCENTS, accentOf, GROUNDS, groundOf, paintTheme } from './theme.js';
 import { avatar, esc, goodFace, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v3.3.0'; // muss zu sw.js passen
+const VERSION = 'sr-v3.4.0'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -26,7 +27,7 @@ const ICON = {
   bin: line('M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7M10.500 11v5M13.500 11v5'), scan: line('M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8'),
 };
 
-let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [], keys: null, friends: [], gone: [], inbox: '', wanted: null, seen: [], favs: [], taught: {}, buzz: true, theme: { ground: 'nacht', accent: 'mint' }, look: 0 };
+let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [], keys: null, friends: [], gone: [], inbox: '', wanted: null, seen: [], favs: [], taught: {}, buzz: true, push: '', pushAsked: false, theme: { ground: 'nacht', accent: 'mint' }, look: 0 };
 try { const old = JSON.parse(localStorage.getItem(KEY)) || {}; for (const k in db) if (old[k] !== undefined && old[k] !== null) db[k] = old[k]; } catch { /* erster Start */ }
 if (db.look < 3) { db.look = 3; db.theme = { ground: 'nacht', accent: 'mint' }; } // neues Aussehen passend zum Icon
 paintTheme(db.theme); setBuzz(db.buzz);
@@ -104,7 +105,7 @@ function home() {
     <button class="btn join" data-join>Code eingeben</button>
     <label class="find">${ICON.find}<input type="search" data-find placeholder="Spiel suchen" aria-label="Spiel suchen" autocomplete="off" enterkeyhint="search"></label><div id="games"></div></div>`;
   $('h1').setAttribute('aria-label', 'Game Time');
-  startFriends(); paintFriends(); askWanted(); paintGames();
+  startFriends(); paintFriends(); askWanted(); paintGames(); setTimeout(askPush, 1200);
   $('[data-find]').oninput = findGames; $('[data-find]').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('[data-join]').onclick = joinSheet;
   $('[data-stats]').onclick = stats;
@@ -296,6 +297,23 @@ function readLink() {
   if (keep) $('link[rel=manifest]')?.remove(); else history.replaceState(history.state, '', location.pathname + location.search);
   if (apple && installed() && db.seen.includes(card.id)) return;
   db.wanted = card; save();
+}
+// Mitteilung bei Updates: db.push ist die zufällige Nummer, unter der dieses Handy hinterlegt ist
+async function setPush(on) {
+  try {
+    if (!on) { const id = db.push; db.push = ''; save(); await pushOff(net, id); return false; }
+    const id = newSecret(); if (await pushOn(net, id)) { db.push = id; db.pushAsked = true; save(); toast('Du bekommst eine Mitteilung, wenn es ein Update gibt'); return true; }
+    toast(denied() ? 'Mitteilungen sind gesperrt. Erlaube sie in den Einstellungen deines Handys.' : 'Mitteilungen sind nicht erlaubt');
+  } catch { toast('Das hat nicht geklappt. Versuch es später noch einmal.'); }
+  return !!db.push;
+}
+// Einmal von selbst fragen, sobald die App installiert ist
+async function askPush() {
+  if (db.pushAsked || db.push || !installed() || !await pushReady() || Notification.permission === 'denied') return;
+  if (screen !== 'home' || open || db.wanted || $('dialog[open]') || $('.invite')) return;
+  db.pushAsked = true; save();
+  const d = sheet('<h2>Bescheid sagen bei Updates?</h2><p>Dann bekommst du eine Mitteilung auf dein Handy, sobald es eine neue Version von Game Time gibt.</p><button class="btn" data-yes>Ja, gerne</button><button class="btn quiet" data-close>Nein</button>');
+  $('[data-yes]', d).onclick = () => { d.close(); setPush(true); };
 }
 async function askWanted() {
   const w = db.wanted; if (!w) return;
@@ -751,13 +769,15 @@ function settings() {
   const dots = (key, list, color) => `<div class="colors" role="radiogroup" aria-label="${key === 'ground' ? 'Farbe vom Hintergrund' : 'Farbe der Knöpfe'}">${Object.keys(list).map(id => `<button role="radio" aria-checked="${db.theme[key] === id}" data-k="${key}" data-c="${id}"><i style="background:${color(id)}"></i>${list[id][0]}</button>`).join('')}</div>`;
   const d = sheet(`<h2>Einstellungen</h2>
     <button class="row" data-buzz role="switch" aria-checked="${db.buzz}"><span>Vibration<small>${canBuzz() ? 'Bei Treffern, Zügen und Knöpfen' : 'Dieses Gerät kann nicht vibrieren'}</small></span><i class="switch"></i></button>
+    <button class="row" data-push role="switch" aria-checked="${!!db.push && !denied()}"><span>Mitteilung bei Updates<small>${canPush() ? 'Dein Handy meldet sich, wenn es etwas Neues gibt' : installed() ? 'Dieses Gerät kann das nicht' : 'Geht erst, wenn die App installiert ist'}</small></span><i class="switch"></i></button>
     <h3>Hintergrund</h3>${dots('ground', GROUNDS, id => groundOf(id).line)}<h3>Knöpfe und persönlicher Code</h3>${dots('accent', ACCENTS, accentOf)}
     <button class="row" data-update><span>Nach Updates suchen<small>Version ${VERSION.slice(4)}</small></span>${ICON.next}</button>
     ${installed() ? '' : `<button class="row" data-inst><span>App installieren<small>Auch ohne Internet spielen</small></span>${ICON.next}</button>`}${document.fullscreenEnabled && !matchMedia('(display-mode:fullscreen)').matches ? `<button class="row" data-full><span>${document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild'}<small>Nutzt den ganzen Bildschirm</small></span>${ICON.next}</button>` : ''}
-    <p class="hint">Gegen den Bot spielst du auch ohne Internet. Bei Online-Spielen gehen Züge, Chat, Name und Foto verschlüsselt über einen öffentlichen Vermittlungsdienst. Zu zweit verbinden sich eure Handys zusätzlich direkt, damit nichts ruckelt. Dabei erfährt das andere Handy deine Internet-Adresse, ebenso ein Dienst von Cloudflare oder Google, der beim Verbinden hilft. Wer den Code kennt, kann sie sehen. Gib ihn nur deinem Mitspieler. Freunde sehen, ob du die App gerade offen hast. Deine Bilanz bleibt auf diesem Handy.</p>
+    <p class="hint">Gegen den Bot spielst du auch ohne Internet. Für Mitteilungen bei Updates wird die Mitteilungs-Adresse deines Handys verschlüsselt beim Ersteller der App hinterlegt, ohne Namen. Bei Online-Spielen gehen Züge, Chat, Name und Foto verschlüsselt über einen öffentlichen Vermittlungsdienst. Zu zweit verbinden sich eure Handys zusätzlich direkt, damit nichts ruckelt. Dabei erfährt das andere Handy deine Internet-Adresse, ebenso ein Dienst von Cloudflare oder Google, der beim Verbinden hilft. Wer den Code kennt, kann sie sehen. Gib ihn nur deinem Mitspieler. Freunde sehen, ob du die App gerade offen hast. Deine Bilanz bleibt auf diesem Handy.</p>
     <button class="btn quiet" data-close>Fertig</button>`);
   d.querySelectorAll('[data-c]').forEach(b => { b.onclick = () => { db.theme = { ...db.theme, [b.dataset.k]: b.dataset.c }; save(); paintTheme(db.theme); d.querySelectorAll(`[data-k=${b.dataset.k}]`).forEach(x => x.setAttribute('aria-checked', x === b)); if (screen === 'profile') paintProfile(); }; });
   $('[data-buzz]', d).onclick = e => { db.buzz = !db.buzz; save(); setBuzz(db.buzz); e.currentTarget.setAttribute('aria-checked', db.buzz); if (db.buzz) buzz(40); };
+  $('[data-push]', d).onclick = async e => { const b = e.currentTarget; if (!canPush()) { if (!installed()) { d.close(); installSheet(); } return; } b.disabled = true; const on = await setPush(!db.push || denied()); b.disabled = false; b.setAttribute('aria-checked', on); };
   $('[data-update]', d).onclick = update;
   if ($('[data-inst]', d)) $('[data-inst]', d).onclick = () => { d.close(); installSheet(); };
   if ($('[data-full]', d)) $('[data-full]', d).onclick = () => { d.close(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('Vollbild geht hier nicht')); };
@@ -788,3 +808,7 @@ home();
 if (kept?.mine?.v === PROTO && db.joined) { // nach einem Update passen alte Partien nicht mehr
   try { show(kept.mine.group ? new GroupRoom(kept, opts()) : new Room(kept, opts())); } catch { home(); } }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('sw'))) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Auf eine Update-Mitteilung getippt
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'update') update(); });
+if (new URLSearchParams(location.search).has('update')) { history.replaceState(null, '', location.pathname); update(); }
+if (db.push) pushReady().then(ok => ok && renew(net, db.push)).catch(() => {});
