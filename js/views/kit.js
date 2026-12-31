@@ -76,7 +76,7 @@ let grid;
 export function scene(ctx, B, color) {
   if (!grid) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 48; x.fillStyle = '#ffffff16'; x.beginPath(); x.arc(24, 24, 3, 0, 7); x.fill(); grid = ctx.createPattern(c, 'repeat'); }
   const cx = B.x0 + B.w / 2, cy = B.y0 + B.h / 2, g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(B.w, B.h) * .62), k = B.w / Math.max(12, Math.round(B.w * 16 / Math.min(B.w, B.h))) / 48;
-  g.addColorStop(0, color); g.addColorStop(1, '#0a0a11'); ctx.fillStyle = g; ctx.fillRect(B.x0, B.y0, B.w, B.h);
+  g.addColorStop(0, color); g.addColorStop(1, C.lit ? '#1c2630' : '#0a0a11'); if (C.lit) { ctx.fillStyle = color; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.globalAlpha = .55; } ctx.fillStyle = g; ctx.fillRect(B.x0, B.y0, B.w, B.h); ctx.globalAlpha = 1;
   grid.setTransform(new DOMMatrix([k, 0, 0, k, B.x0, B.y0])); ctx.fillStyle = grid; ctx.fillRect(B.x0, B.y0, B.w, B.h);
 }
 export function dot(ctx, x, y, r, fill, stroke, lw = 2) {

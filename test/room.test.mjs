@@ -267,5 +267,5 @@ test('Runde allein mit Bots und mit Auffüllen', async () => {
 });
 test('Ludo und Letzte Karte zu viert enden immer', async () => {
   const { RULES } = await import('../js/rules/index.js');
-  for (const game of ['ludo', 'cards']) for (const n of [3, 4]) { const wins = Array(n).fill(0); for (let seed = 1; seed <= 24; seed++) { const g = RULES[game]; let s = g.init(seed, n), k = 0; while (!g.result(s) && k++ < 4000) { s = g.apply(s, g.bot(s, s.turn ? 0 : 2, Math.random)); assert.ok(s); } assert.ok(g.result(s), `${game} ${n} ${seed}`); wins[g.result(s).winner]++; } assert.ok(wins[0] > 24 / n, `${game} ${wins}`); }
+  for (const game of ['ludo', 'cards']) for (const n of [3, 4]) { const wins = Array(n).fill(0); for (let seed = 1; seed <= 240; seed++) { const g = RULES[game]; let s = g.init(seed, n), k = 0; while (!g.result(s) && k++ < 4000) { s = g.apply(s, g.bot(s, s.turn ? 0 : 2, Math.random)); assert.ok(s); } assert.ok(g.result(s), `${game} ${n} ${seed}`); wins[g.result(s).winner]++; } assert.ok(wins[0] > 240 / n, `${game} ${wins}`); }
 });

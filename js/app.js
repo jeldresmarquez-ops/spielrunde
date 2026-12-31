@@ -10,10 +10,10 @@ import { RULES } from './rules/index.js';
 import { nextTo, wait } from './views/kit.js';
 import { Friends, newKeys, newSecret, isCard, readCard } from './friends.js';
 import { badge, decode, svg } from './qr.js';
-import { ACCENTS, accentOf, GROUNDS, groundOf, paintTheme } from './theme.js';
+import { ACCENTS, accentOf, GROUNDS, groundOf, MODES, paintTheme } from './theme.js';
 import { avatar, esc, goodFace, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v3.4.0'; // muss zu sw.js passen
+const VERSION = 'sr-v3.5.0'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -27,7 +27,7 @@ const ICON = {
   bin: line('M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7M10.500 11v5M13.500 11v5'), scan: line('M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8'),
 };
 
-let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [], keys: null, friends: [], gone: [], inbox: '', wanted: null, seen: [], favs: [], taught: {}, buzz: true, push: '', pushAsked: false, theme: { ground: 'nacht', accent: 'mint' }, look: 0 };
+let db = { name: '', photo: '', joined: false, web: false, level: 0, room: null, tally: {}, log: [], keys: null, friends: [], gone: [], inbox: '', wanted: null, seen: [], favs: [], taught: {}, buzz: true, push: '', pushAsked: false, last: null, theme: { ground: 'nacht', accent: 'mint' }, look: 0 };
 try { const old = JSON.parse(localStorage.getItem(KEY)) || {}; for (const k in db) if (old[k] !== undefined && old[k] !== null) db[k] = old[k]; } catch { /* erster Start */ }
 if (db.look < 3) { db.look = 3; db.theme = { ground: 'nacht', accent: 'mint' }; } // neues Aussehen passend zum Icon
 paintTheme(db.theme); setBuzz(db.buzz);
@@ -101,6 +101,7 @@ function home() {
   screen = 'home'; open = null; drawn = ''; table?.destroy(); table = null;
   app.innerHTML = `<div class="screen">
     <header class="top"><h1>${dpad()}${[...'Game Time'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</h1><nav><button class="round" data-stats aria-label="Bilanz">${ICON.trophy}</button><button class="round me" data-profile aria-label="Mein Profil">${avatar(db.name, db.photo)}</button></nav></header>
+    ${goOn()}
     <section id="friends" aria-label="Freunde"></section>
     <button class="btn join" data-join>Code eingeben</button>
     <label class="find">${ICON.find}<input type="search" data-find placeholder="Spiel suchen" aria-label="Spiel suchen" autocomplete="off" enterkeyhint="search"></label><div id="games"></div></div>`;
@@ -108,9 +109,22 @@ function home() {
   startFriends(); paintFriends(); askWanted(); paintGames(); setTimeout(askPush, 1200);
   $('[data-find]').oninput = findGames; $('[data-find]').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('[data-join]').onclick = joinSheet;
+  if ($('[data-last]')) $('[data-last]').onclick = playOn;
   $('[data-stats]').onclick = stats;
   $('[data-profile]').onclick = profile;
 }
+// Große Karte mit dem letzten Spiel. Gegen Bots geht es sofort los, sonst öffnet sich das Spiel zum Auswählen.
+function lastGame() { const l = db.last || (db.log[0] && { game: db.log[0].game }); return l && GAMES.some(g => g.id === l.game) ? l : null; }
+function goOn() {
+  const l = lastGame(); if (!l) return ''; const g = GAMES.find(x => x.id === l.game);
+  const how = !l.bot ? (l.size > 2 ? 'Online mit Freunden' : 'Bot oder Freund') : l.size > 2 ? `Zu ${l.size === 3 ? 'dritt' : 'viert'} mit Bots, ${LEVELS[l.level]}` : `Gegen den Bot, ${LEVELS[l.level]}`;
+  return `<button class="go-on" data-last style="--c:${g.color}"><span class="pic">${g.pic}</span><span><small>Weiterspielen</small><b>${g.name}</b><small>${how}</small></span><i class="play1"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3.500v17a1 1 0 0 0 1.500.9l14-8.500a1 1 0 0 0 0-1.800l-14-8.500A1 1 0 0 0 5 3.500z"/></svg></i></button>`;
+}
+function playOn() {
+  const l = lastGame(), g = GAMES.find(x => x.id === l.game); if (!l.bot) { if (l.size > 2) crowd = l.size; return gameSheet(g); }
+  show(l.size > 2 ? GroupRoom.solo(g.id, db.name, l.size, l.level, opts()) : BotRoom.start(g.id, db.name, l.level, opts()));
+}
+const KINDS = [['Sport', 'soccer hockey pool pong darts bowling cornhole minigolf golf'], ['Karten und Brett', 'cards ludo checkers mancala carrom ships'], ['Schnelle Spiele', 'flappy snake fruit gravity animals cups hammer'], ['Denken', 'chess four ttt boxes memory identico math']].map(([name, ids]) => [name, ids.split(' ')]);
 // Lieblingsspiele stehen oben. Die Suche kennt auch andere Namen.
 const ALSO = { soccer: 'fussball kicker', boxes: 'kaesekaestchen punkte striche', flappy: 'basketball vogel ringe', cornhole: 'saeckchen werfen', hockey: 'eishockey puck', pool: 'pool 8 ball kugeln', ships: 'flotte boote', cards: 'uno mau mau karten', snake: 'schlange', checkers: 'checkers', chess: 'chess koenig', four: '4 gewinnt', ttt: 'xo kreuz kreis', ludo: 'mensch aergere dich nicht wuerfel', pong: 'ping pong', darts: 'dart pfeile', bowling: 'kegeln', cups: 'becher', golf: 'golf', animals: 'turm tiere', fruit: 'fruit ninja obst', gravity: 'laufen rennen', memory: 'karten paare', identico: 'bilder dobble', math: 'mathe rechnen', mancala: 'steine', hammer: 'nagel' };
 const plain = t => t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
@@ -119,8 +133,8 @@ const isFav = id => db.favs.includes(id), sorted = () => [...GAMES.filter(g => i
 function paintGames() {
   const el = $('#games'); if (!el) return; let i = 0;
   const grid = list => `<section class="games">${list.map(g => `<button class="game" data-game="${g.id}" style="--i:${i++};--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.short || g.name}</b>${isFav(g.id) ? `<i class="fav">${ICON.star}</i>` : ''}</button>`).join('')}</section>`;
-  const favs = GAMES.filter(g => isFav(g.id)), rest = GAMES.filter(g => !isFav(g.id));
-  el.innerHTML = (favs.length ? `<div><h2>Lieblingsspiele</h2>${grid(favs)}</div><div><h2>Alle Spiele</h2>${grid(rest)}</div>` : `<div>${grid(rest)}</div>`) + '<p class="hint" data-none hidden>Dieses Spiel gibt es hier nicht.</p>';
+  const favs = GAMES.filter(g => isFav(g.id)), part = (name, list) => (list.length ? `<div><h2>${name}</h2>${grid(list)}</div>` : '');
+  el.innerHTML = part('Lieblingsspiele', favs) + KINDS.map(([name, ids]) => part(name, ids.map(id => GAMES.find(g => g.id === id)).filter(g => !isFav(g.id)))).join('') + part('Noch mehr', GAMES.filter(g => !isFav(g.id) && !KINDS.some(k => k[1].includes(g.id)))) + '<p class="hint" data-none hidden>Dieses Spiel gibt es hier nicht.</p>';
   el.onclick = e => { const b = e.target.closest('[data-game]'); if (b) gameSheet(GAMES.find(g => g.id === b.dataset.game)); };
   findGames();
 }
@@ -469,6 +483,7 @@ function resultText(r, v) {
 function show(room) {
   if (screen !== 'room') history.pushState({ room: 1 }, '');
   screen = 'room'; open = room; drawn = ''; unread = 0;
+  if (room.game && !room.mine.cup) db.last = { game: room.game, bot: !!room.bot, level: room.level ?? 1, size: room.mine.group || 2 };
   room.onChat = (t, who) => { if (open !== room) return; if ($('dialog[open] .talk')) paintTalk(); else { unread++; bubbleText('#them', who ? `${who}: ${t}` : t); paintChat(); buzz(60); } };
   save(); paintRoom(); scrollTo(0, 0);
 }
@@ -603,8 +618,13 @@ function bubble(mine, name) {
   const b = document.createElement('div'); b.className = 'bubble ' + (mine ? 'mine' : 'foe'); b.setAttribute('aria-hidden', 'true'); b.innerHTML = `<span>${mine ? 'Du bist dran' : `${name} ist dran`}</span>`;
   $('.table').append(b); setTimeout(() => b.remove(), 1150);
 }
-function finale(el, text, kind) {
-  const c = document.createElement('div'); c.className = 'cover end ' + kind; c.innerHTML = `<b class="in">${text}</b>`; el.append(c); setTimeout(() => c.remove(), 1900);
+const SHOW = 3600;
+function finale(el, text, kind, mine, theirs) {
+  const c = document.createElement('div'); c.className = 'cover end ' + kind; c.style.setProperty('--dur', `${SHOW}ms`);
+  c.innerHTML = `<div class="hero">${Array.from({ length: 24 }, (_, i) => `<i style="--i:${i};--k:${(i * 7) % 11}"></i>`).join('')}${avatar(db.name, db.photo)}</div><b class="in">${text}</b><p class="pts" aria-label="${mine}${theirs === null ? '' : ` zu ${theirs}`}"><span>0</span>${theirs === null ? '' : '<i>:</i><span>0</span>'}</p>`;
+  el.append(c); setTimeout(() => c.remove(), SHOW);
+  // Punktestand hochzählen, höchstens eine gute Sekunde lang
+  [mine, theirs].forEach(async (n, k) => { const e = c.querySelectorAll('.pts span')[k]; if (!e || !n) return; await wait(650); const steps = Math.min(n, 12); for (let i = 1; i <= steps && c.isConnected; i++) { e.textContent = Math.round(n * i / steps); nextTo(e, 'up'); if (kind === 'won' && !k) buzz(12); await wait(Math.max(80, 1100 / steps)); } });
 }
 
 function player(r, v, g, p) {
@@ -633,7 +653,7 @@ function paintGroup(r, v) {
   if (done && !table.party) {
     table.party = true; buzz(won ? [40, 60, 40, 60, 140] : 90);
     if (record(db, { id: `${r.code}:${r.mine.round}`, game: r.game, end: won ? 'w' : 'l', foe: mates(r).map(p => seat[p].name).join(', ').slice(0, 60) })) save();
-    finale(table.el, won ? 'Triumph!' : 'Rückschlag', won ? 'won' : ''); $('.table').classList.add(won ? 'winner' : 'loser');
+    finale(table.el, won ? 'Triumph!' : 'Rückschlag', won ? 'won' : 'lost', v.score[r.role], null); $('.table').classList.add(won ? 'winner' : 'loser');
   }
   const acts = r.gone ? '<button class="btn" data-a="home">Zur Startseite</button>' : done ? (r.host ? '<button class="btn" data-a="next">Nochmal</button>' : `<p class="pulse">${host} startet die nächste Runde</p>`) : '';
   put($('#actions'), acts); put($('#tools'), ''); paintChat(); if ($('[data-chat]')) $('[data-chat]').hidden = !!r.gone; $('.table').classList.toggle('big', !!acts || /<small>/.test(text));
@@ -668,8 +688,8 @@ function paintHud() {
     table.party = true; buzz(won ? [40, 60, 40, 60, 140] : 90);
     const end = v.result.winner < 0 ? 'd' : won ? 'w' : 'l';
     if (record(db, { id: `${r.code}:${r.mine.round}`, game: r.game, end, foe: r.bot ? `Bot (${LEVELS[r.level]})` : r.theirs.name })) save();
-    if (v.cup?.end) { const t = table; setTimeout(() => { if (table === t && open === r && !$('dialog') && !r.gone) cupSheet(r, v.cup); }, 2300); }
-    finale(table.el, v.result.why === 'mate' ? 'Schachmatt!' : v.result.winner < 0 ? 'Gleichstand' : won ? 'Triumph!' : 'Rückschlag', won ? 'won' : '');
+    if (v.cup?.end) { const t = table; setTimeout(() => { if (table === t && open === r && !$('dialog') && !r.gone) cupSheet(r, v.cup); }, SHOW + 200); }
+    finale(table.el, v.result.why === 'mate' ? 'Schachmatt!' : v.result.winner < 0 ? 'Gleichstand' : won ? 'Triumph!' : 'Rückschlag', won ? 'won' : v.result.winner < 0 ? 'even2' : 'lost', v.score[r.role], v.score[1 - r.role]);
     $('.table').classList.add(won ? 'winner' : v.result.winner < 0 ? 'even' : 'loser'); }
   const acts = r.gone ? '<button class="btn" data-a="home">Zur Startseite</button>'
     : done ? (v.nextAsked ? `<p class="pulse">Warte auf ${name}</p>` : `<button class="btn" data-a="next">${r.bot ? 'Nochmal' : v.cup ? (v.cup.end ? 'Neues Turnier' : `Weiter: ${GAMES.find(x => x.id === v.cup.games[v.cup.log.length]).name}`) : v.nextOffered ? 'Revanche annehmen' : 'Revanche'}</button>`)
@@ -770,12 +790,14 @@ function settings() {
   const d = sheet(`<h2>Einstellungen</h2>
     <button class="row" data-buzz role="switch" aria-checked="${db.buzz}"><span>Vibration<small>${canBuzz() ? 'Bei Treffern, Zügen und Knöpfen' : 'Dieses Gerät kann nicht vibrieren'}</small></span><i class="switch"></i></button>
     <button class="row" data-push role="switch" aria-checked="${!!db.push && !denied()}"><span>Mitteilung bei Updates<small>${canPush() ? 'Dein Handy meldet sich, wenn es etwas Neues gibt' : installed() ? 'Dieses Gerät kann das nicht' : 'Geht erst, wenn die App installiert ist'}</small></span><i class="switch"></i></button>
+    <h3>Helligkeit</h3><div class="levels modes" role="radiogroup" aria-label="Helligkeit" style="--l:${Object.keys(MODES).indexOf(db.theme.mode || 'dunkel')}">${Object.entries(MODES).map(([k, n]) => `<button role="radio" aria-checked="${(db.theme.mode || 'dunkel') === k}" data-mode="${k}">${n}</button>`).join('')}</div>
     <h3>Hintergrund</h3>${dots('ground', GROUNDS, id => groundOf(id).line)}<h3>Knöpfe und persönlicher Code</h3>${dots('accent', ACCENTS, accentOf)}
     <button class="row" data-update><span>Nach Updates suchen<small>Version ${VERSION.slice(4)}</small></span>${ICON.next}</button>
     ${installed() ? '' : `<button class="row" data-inst><span>App installieren<small>Auch ohne Internet spielen</small></span>${ICON.next}</button>`}${document.fullscreenEnabled && !matchMedia('(display-mode:fullscreen)').matches ? `<button class="row" data-full><span>${document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild'}<small>Nutzt den ganzen Bildschirm</small></span>${ICON.next}</button>` : ''}
     <p class="hint">Gegen den Bot spielst du auch ohne Internet. Für Mitteilungen bei Updates wird die Mitteilungs-Adresse deines Handys verschlüsselt beim Ersteller der App hinterlegt, ohne Namen. Bei Online-Spielen gehen Züge, Chat, Name und Foto verschlüsselt über einen öffentlichen Vermittlungsdienst. Zu zweit verbinden sich eure Handys zusätzlich direkt, damit nichts ruckelt. Dabei erfährt das andere Handy deine Internet-Adresse, ebenso ein Dienst von Cloudflare oder Google, der beim Verbinden hilft. Wer den Code kennt, kann sie sehen. Gib ihn nur deinem Mitspieler. Freunde sehen, ob du die App gerade offen hast. Deine Bilanz bleibt auf diesem Handy.</p>
     <button class="btn quiet" data-close>Fertig</button>`);
   d.querySelectorAll('[data-c]').forEach(b => { b.onclick = () => { db.theme = { ...db.theme, [b.dataset.k]: b.dataset.c }; save(); paintTheme(db.theme); d.querySelectorAll(`[data-k=${b.dataset.k}]`).forEach(x => x.setAttribute('aria-checked', x === b)); if (screen === 'profile') paintProfile(); }; });
+  d.querySelectorAll('[data-mode]').forEach((b, i) => { b.onclick = () => { db.theme = { ...db.theme, mode: b.dataset.mode }; save(); paintTheme(db.theme); b.parentElement.style.setProperty('--l', i); d.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-checked', x === b)); if (screen === 'profile') paintProfile(); }; });
   $('[data-buzz]', d).onclick = e => { db.buzz = !db.buzz; save(); setBuzz(db.buzz); e.currentTarget.setAttribute('aria-checked', db.buzz); if (db.buzz) buzz(40); };
   $('[data-push]', d).onclick = async e => { const b = e.currentTarget; if (!canPush()) { if (!installed()) { d.close(); installSheet(); } return; } b.disabled = true; const on = await setPush(!db.push || denied()); b.disabled = false; b.setAttribute('aria-checked', on); };
   $('[data-update]', d).onclick = update;
