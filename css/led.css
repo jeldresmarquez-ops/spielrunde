@@ -150,3 +150,10 @@ html.hell { color-scheme:light; --at:color-mix(in srgb,var(--accent) 46%,#06251c
 .levels.two { grid-template-columns:1fr 1fr; } .levels.two::before { width:calc(50% - 4px); }
 .hell .pair2 button { background:color-mix(in srgb,var(--c) 92%,#000); }
 @media (max-width:360px) { .pair2 button { padding:8px; gap:7px; } .pair2 .pic { width:32px; } .pair2 b { font-size:14px; } }
+/* Memory zu dritt oder viert: 40 Karten */
+.board.mem.many { grid-template-columns:repeat(5,1fr); grid-template-rows:repeat(8,minmax(0,1fr)); gap:6px; height:min(100cqh - 4px,190cqw); } .many .bk,.many .fr { border-radius:11px; }
+@container (min-aspect-ratio:1/1) { .board.mem.many { width:min(100cqw - 12px,190cqh); height:calc(100cqh - 8px); grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(5,minmax(0,1fr)); } }
+/* Handy-Check: kleine Handys und Querformat */
+.lv { font-style:normal; } @media (max-width:360px),(min-aspect-ratio:1/1) and (max-width:1000px) { .lv { display:none; } }
+@media (max-width:360px) { .mates:has(> :nth-child(3)) .mate { padding-inline:1px; column-gap:3px; } .mates:has(> :nth-child(3)) .mate .face { width:22px !important; } .mates:has(> :nth-child(3)) .mate b { font-size:12px; } .mates:has(> :nth-child(3)) .mate small { font-size:11px; letter-spacing:-.02em; } }
+@media (min-aspect-ratio:1/1) { .tx > * { min-width:0; overflow:hidden; text-overflow:ellipsis; } .bubble { left:0; right:auto; margin:0; width:clamp(190px,26vw,330px); font-size:18px; } } @media (min-aspect-ratio:1/1) and (max-width:1000px) { .tx small { font-size:12.5px; line-height:1.2; white-space:normal; } }

@@ -1,11 +1,11 @@
-// Runde zu dritt oder viert (Ludo, Letzte Karte), online oder nur mit Bots.
+// Runde zu dritt oder viert (Letzte Karte, Ludo, Memory, Kästchen), online oder nur mit Bots.
 // Der Gastgeber führt den Spielstand. Die anderen melden ihm ihre Züge und übernehmen seinen Stand.
 // Leere Plätze und Spieler, die weg sind, spielt ein Bot auf dem Handy des Gastgebers.
 import { ask, LEVELS, newCode, newId, PROTO, Room, secrets } from './room.js';
 import { RULES } from './rules/index.js';
 import { goodFace } from './profile.js';
 
-export const GROUP = ['ludo', 'cards'], MAXSIZE = 4;
+export const GROUP = ['cards', 'ludo', 'memory', 'boxes'], MAXSIZE = 4;
 const BEAT = 4000, GONE = 21000, TAKE = 40000;
 const goodName = n => typeof n === 'string' && n.length > 0 && n.length <= 40;
 const goodSeats = (s, n) => Array.isArray(s) && s.length > 0 && s.length <= n && s.every(x => x && typeof x.pid === 'string' && goodName(x.name));
@@ -128,7 +128,7 @@ export class GroupRoom extends Room {
   view() {
     const a = this.mine; if (!a.game || !a.on) return { waiting: true, result: null, group: a.group, moves: [], round: a.round };
     const n = a.group, g = RULES[a.game], state = this.replay(a.game, a.moves, a.round), playerOf = s => (s + a.round - 1) % n;
-    let result = g.result(state); if (result) result = { winner: playerOf(result.winner), why: result.why };
+    let result = g.result(state); if (result) result = result.winner < 0 ? { winner: -1, why: result.why, tied: result.tied.map(playerOf) } : { winner: playerOf(result.winner), why: result.why };
     const turn = playerOf(state.turn), score = a.score.map((v, i) => v + (result?.winner === i ? 1 : 0));
     return { group: n, cup: null, waiting: false, race: false, state, result, score, round: a.round, moves: a.moves, run: null, theirRun: null, side: this.sideOf(this.role), turn, myTurn: !result && turn === this.role };
   }

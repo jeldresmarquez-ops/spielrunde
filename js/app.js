@@ -13,7 +13,7 @@ import { badge, decode, svg } from './qr.js';
 import { ACCENTS, accentOf, GROUNDS, groundOf, MODES, paintTheme } from './theme.js';
 import { avatar, esc, goodFace, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v3.6.0'; // muss zu sw.js passen
+const VERSION = 'sr-v3.7.0'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -146,7 +146,7 @@ function findGames() {
 }
 function setFav(g, on) { db.favs = on ? [...db.favs.filter(x => x !== g.id), g.id] : db.favs.filter(x => x !== g.id); save(); if (screen === 'home') paintGames(); }
 
-let crowd = 2; // Spieler bei Ludo und Letzte Karte
+let crowd = 2; // Spieler bei Spielen aus GROUP gegen Bots
 function gameSheet(g) {
   const many = GROUP.includes(g.id);
   const d = sheet(`<div class="ghead" style="--c:${g.color}"><span class="pic">${g.pic}</span><div><h2>${g.name}</h2><p>${g.how}</p></div><button class="star" data-fav aria-pressed="${isFav(g.id)}" aria-label="Lieblingsspiel">${ICON.star}</button></div>
@@ -167,7 +167,7 @@ function gameSheet(g) {
 let together = null; // zeichnet die Freunde neu, solange das Blatt offen ist
 function togetherSheet(game = GROUP.includes(db.last?.game) ? db.last.game : 'cards', first) {
   let picked = first ? [first.id] : [], n = 3;
-  const d = sheet(`<h2>Zusammen spielen</h2><div class="pair2" role="radiogroup" aria-label="Spiel">${GROUP.map(id => GAMES.find(g => g.id === id)).reverse().map(g => `<button role="radio" data-tg="${g.id}" style="--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.name}</b></button>`).join('')}</div>
+  const d = sheet(`<h2>Zusammen spielen</h2><div class="pair2" role="radiogroup" aria-label="Spiel">${GROUP.map(id => GAMES.find(g => g.id === id)).map(g => `<button role="radio" data-tg="${g.id}" style="--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.short || g.name}</b></button>`).join('')}</div>
     <p class="how">So viele seid ihr mit dir:</p><div class="levels two" role="radiogroup" aria-label="Anzahl der Spieler">${[3, 4].map(k => `<button role="radio" data-tn="${k}">${k} Spieler</button>`).join('')}</div>
     <p class="how">Wen willst du einladen?</p><ul class="invitees"></ul><button class="btn" data-start></button><button class="btn quiet" data-close>Zurück</button>`);
   const paint = () => {
@@ -506,7 +506,8 @@ const errorText = r => (r.error === 'full' ? 'Bei diesem Spiel sind schon alle P
 const WHY = { mate: 'Schachmatt', four: 'Vier in einer Reihe', three: 'Drei in einer Reihe', full: 'Das Brett ist voll', stalemate: 'Patt', material: 'Zu wenig Figuren zum Mattsetzen', repeat: 'Dreimal dieselbe Stellung', fifty: '50 Züge ohne Schlagen', agreed: 'Ihr habt euch geeinigt',
   pairs: '* mehr Paare', stones: '* mehr Steine im Speicher', home: 'Alle Figuren im Ziel', zero: 'Genau auf null', cups: 'Alle Becher getroffen', nail: 'Der Nagel ist versenkt', points: '* mehr Punkte', pins: '* mehr Punkte', coins: 'Alle eigenen Steine versenkt', strokes: '* weniger Schläge gebraucht', fell: 'Der Turm ist umgekippt', tower: 'Der Turm hält', race: '* das bessere Ergebnis', fleet: 'Alle Schiffe versenkt', taken: 'Alle Steine geschlagen', blocked: 'Kein Zug mehr möglich', quiet: 'Zu lange ohne Schlagen', cards: '* keine Karten mehr', eight: '* die Acht versenkt', early: 'Die Acht war zu früh im Loch', balls: '* weniger Kugeln übrig', crash: '*', goals: '* mehr Tore', boxes: '* mehr Kästchen' };
 function resultText(r, v) {
-  if (r.mine.group) { const me = v.result.winner === r.role; return [me ? 'Triumph!' : 'Rückschlag', WHY[v.result.why].replace('*', me ? 'Du hast' : `${r.mine.seats[v.result.winner].name} hat`) + (me || WHY[v.result.why].includes('*') ? '' : `: ${r.mine.seats[v.result.winner].name}`)]; }
+  if (r.mine.group && v.result.winner < 0) { const t = v.result.tied, me = t.includes(r.role), l = t.filter(p => p !== r.role).map(p => r.mine.seats[p].name), all = me ? ['Du', ...l] : l; return [me ? 'Gleichstand' : 'Rückschlag', `${all.slice(0, -1).join(', ')} und ${all.at(-1)} ${me ? 'seid' : 'sind'} gleich gut`]; }
+  if (r.mine.group) { const me = v.result.winner === r.role; return [me ? 'Triumph!' : 'Rückschlag', WHY[v.result.why].replace('* mehr', '* die meisten').replace('*', me ? 'Du hast' : `${r.mine.seats[v.result.winner].name} hat`) + (me || WHY[v.result.why].includes('*') ? '' : `: ${r.mine.seats[v.result.winner].name}`)]; }
   const won = v.result.winner === r.role, draw = v.result.winner < 0;
   const why = v.result.why === 'resign' ? (won ? `${r.theirs.name} hat aufgegeben` : 'Du hast aufgegeben') : draw && !['stalemate', 'material', 'repeat', 'fifty', 'agreed', 'full', 'tower', 'quiet'].includes(v.result.why) ? 'Gleichstand' : v.result.why === 'crash' ? (won ? `${r.bot ? 'Der Bot' : r.theirs.name} ist zuerst gescheitert` : 'Du bist zuerst gescheitert') : WHY[v.result.why].replace('*', won ? 'Du hast' : r.bot ? 'Der Bot hat' : `${r.theirs.name} hat`);
   return [draw ? 'Gleichstand' : won ? 'Triumph!' : 'Rückschlag', why === 'Gleichstand' ? 'Beide gleich gut' : why];
@@ -664,14 +665,15 @@ function player(r, v, g, p) {
   const run = me ? v.run : v.theirRun;
   const note = v.race ? (run ? `${run.score} ${run.score === 1 ? rules.one : rules.unit}${run.done ? ', fertig' : ''}` : '') : rules.tally ? rules.tally(table.state, side) : g.sides[side];
   const away = !me && !r.bot && !r.opponentHere ? '<em>nicht da</em>' : '';
-  return `${avatar(me ? r.mine.name : r.theirs.name, me ? db.photo : r.face, g.chips[side], !me && r.bot)}<span class="tx"><b>${esc(me ? r.mine.name : r.bot ? `Bot (${LEVELS[r.level]})` : r.theirs.name)}</b><small>${note}</small>${away}</span>`;
+  return `${avatar(me ? r.mine.name : r.theirs.name, me ? db.photo : r.face, g.chips[side], !me && r.bot)}<span class="tx"><b>${me ? esc(r.mine.name) : r.bot ? `Bot<i class="lv"> (${LEVELS[r.level]})</i>` : esc(r.theirs.name)}</b><small>${note}</small>${away}</span>`;
 }
 // Runde zu dritt oder viert: alle anderen nebeneinander, in Spielreihenfolge nach mir
 const TINT = ['#ea4f3b', '#f5bd1c', '#35b56a', '#3f8fe8'];
 const mates = r => Array.from({ length: r.mine.group - 1 }, (_, i) => (r.role + 1 + i) % r.mine.group);
+const COUNT = { cards: (s, i) => { const n = s.hands[i].length; return `${n} Karte${n === 1 ? '' : 'n'}`; }, ludo: (s, i) => `${s.men[i].filter(x => x > 39).length}/4`, memory: (s, i) => RULES.memory.tally(s, i), boxes: (s, i) => { const n = s.own.filter(o => o === i).length; return `${n} Feld${n === 1 ? '' : 'er'}`; } };
 function mate(r, v, p, turn, wins) {
   const s = r.mine.seats[p], side = r.sideOf(p), bot = r.isBot(p);
-  return `<span class="mate${turn === p ? ' now' : ''}">${avatar(s.name, r.faceOf(p), TINT[side], bot)}<b>${esc(s.name)}</b><small>${r.here(p) ? (r.game === 'cards' ? (n => `${n} Karte${n === 1 ? '' : 'n'}`)(table.state.hands[side].length) : `${table.state.men[side].filter(x => x > 39).length}/4`) : 'nicht da'}</small>${wins ? `<em>${wins}</em>` : ''}</span>`;
+  return `<span class="mate${turn === p ? ' now' : ''}">${avatar(s.name, r.faceOf(p), TINT[side], bot)}<b>${esc(s.name)}</b><small>${r.here(p) ? COUNT[r.game](table.state, side) : 'nicht da'}</small>${wins ? `<em>${wins}</em>` : ''}</span>`;
 }
 function paintGroup(r, v) {
   const done = v.result && table.settled, side = r.sideOf(r.role), turn = done ? -1 : (table.state.turn + v.round - 1) % v.group, mine = turn === r.role, seat = r.mine.seats, score = done ? v.score : r.mine.score;
@@ -681,11 +683,11 @@ function paintGroup(r, v) {
   if (turn >= 0 && !table.hold && turn !== table.said) { table.said = turn; if (mine) { buzz(20); bubble(true); } }
   const host = esc(seat[0].name), text = r.error ? errorText(r) : done ? resultText(r, v).map(esc).join('<small>') + '</small>' : r.gone ? `${host} hat die Runde beendet` : !r.bot && !net.online ? 'Keine Verbindung<small>Einen Moment bitte.</small>' : table.hold ? '' : mine ? (table.busy ? '' : 'Du bist dran') : `${esc(seat[turn].name)} ist dran`;
   if (put($('#status'), text)) nextTo($('#status'), 'in');
-  const won = done && v.result.winner === r.role; $('#status').classList.toggle('won', !!won);
+  const won = done && v.result.winner === r.role, even = done && !!v.result.tied?.includes(r.role); $('#status').classList.toggle('won', !!won);
   if (done && !table.party) {
     table.party = true; buzz(won ? [40, 60, 40, 60, 140] : 90);
-    if (record(db, { id: `${r.code}:${r.mine.round}`, game: r.game, end: won ? 'w' : 'l', foe: mates(r).map(p => seat[p].name).join(', ').slice(0, 60) })) save();
-    finale(table.el, won ? 'Triumph!' : 'Rückschlag', won ? 'won' : 'lost', v.score[r.role], null); $('.table').classList.add(won ? 'winner' : 'loser');
+    if (record(db, { id: `${r.code}:${r.mine.round}`, game: r.game, end: won ? 'w' : even ? 'd' : 'l', foe: mates(r).map(p => seat[p].name).join(', ').slice(0, 60) })) save();
+    finale(table.el, won ? 'Triumph!' : even ? 'Gleichstand' : 'Rückschlag', won ? 'won' : even ? 'even2' : 'lost', v.score[r.role], null); if (!even) $('.table').classList.add(won ? 'winner' : 'loser');
   }
   const acts = r.gone ? '<button class="btn" data-a="home">Zur Startseite</button>' : done ? (r.host ? '<button class="btn" data-a="next">Nochmal</button>' : `<p class="pulse">${host} startet die nächste Runde</p>`) : '';
   put($('#actions'), acts); put($('#tools'), ''); paintChat(); if ($('[data-chat]')) $('[data-chat]').hidden = !!r.gone; $('.table').classList.toggle('big', !!acts || /<small>/.test(text));

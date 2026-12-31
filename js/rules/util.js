@@ -13,6 +13,11 @@ export function shuffle(list, r) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
+// Wer hat am meisten? Zu dritt oder viert steht in tied, wer sich den ersten Platz teilt.
+export function most(list, why) {
+  const top = Math.max(...list), tied = list.flatMap((v, i) => (v === top ? [i] : []));
+  return tied.length === 1 ? { winner: tied[0], why } : list.length > 2 ? { winner: -1, why, tied } : { winner: -1, why };
+}
 export const pick = (a, r) => a[Math.floor(r() * a.length)];
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const bell = r => (r() + r() + r() + r() - 2) * 1.2; // ungefähr normalverteilt

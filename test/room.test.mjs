@@ -239,7 +239,7 @@ async function trio(game, size = 3) {
 const same = async (all, f) => { for (let k = 0; k < 80 && !all.every(f); k++) await wait(20); assert.ok(all.every(f)); };
 test('Runde zu dritt und viert: alle sehen dasselbe, Revanche', async () => {
   const { RULES } = await import('../js/rules/index.js');
-  for (const [game, size] of [['cards', 3], ['ludo', 4]]) {
+  for (const [game, size] of [['cards', 3], ['ludo', 4], ['memory', 4], ['boxes', 3]]) {
     const { all } = await trio(game, size); await same(all, r => !r.view().waiting); assert.deepEqual(all.map(r => r.role), [...Array(size).keys()]);
     let n = 0; const until = async stop => { while (!all[0].view().result && n < stop) { const p = all.find(r => r.view().myTurn); assert.ok(p, 'einer ist dran'); assert.ok(p.play(RULES[game].bot(p.view().state, 1, Math.random))); n++; await same(all, r => r.view().moves.length === n); } };
     await until(game === 'cards' ? 400 : 60); for (const r of all) assert.deepEqual(r.view().state, all[0].view().state);
@@ -264,6 +264,12 @@ test('Runde allein mit Bots und mit Auffüllen', async () => {
   const { all, hub } = await trio('cards', 3), h = GroupRoom.host('cards', 'H', 4, { transport: hub.client('h') }); await h.ready; const g = GroupRoom.join(h.code, 'G', { transport: hub.client('g') }); await g.ready; await wait(100);
   assert.ok(h.view().waiting); assert.equal(h.left, 2); h.fill(); await wait(80); assert.ok(!g.view().waiting && g.isBot(3) && g.role === 1);
   const n = Room.join(h.code, 'N', { transport: hub.client('n') }); await n.ready; await wait(80); assert.equal(n.error, 'group'); await Promise.all([...all, h, g, n].map(x => x.close()));
+});
+test('Memory und Kästchen: 40 Karten ab drei Spielern, Gleichstand, Ende', async () => {
+  const { RULES } = await import('../js/rules/index.js'), m = RULES.memory; assert.equal(m.init(1).cards.length, 20); for (const n of [3, 4]) { const c = m.init(1, n).cards; assert.equal(c.length, 40); assert.equal(new Set(c).size, 20); }
+  const at = pairs => m.result({ pairs, cards: Array(40) }); assert.equal(at([5, 5, 5, 4]), null); assert.deepEqual(at([6, 6, 4, 4]), { winner: -1, why: 'pairs', tied: [0, 1] }); assert.equal(at([11, 2, 2, 0]).winner, 0); assert.equal(at([9, 3, 1, 1]), null);
+  assert.deepEqual(m.result({ pairs: [5, 5], cards: Array(20) }), { winner: -1, why: 'pairs' }); assert.equal(m.result({ pairs: [5, 4], cards: Array(20) }), null); assert.equal(m.result({ pairs: [6, 0], cards: Array(20) }).winner, 0);
+  for (const game of ['memory', 'boxes']) for (const n of [2, 3, 4]) { const g = RULES[game], wins = Array(n).fill(0); let ties = 0; for (let seed = 1; seed <= 120; seed++) { let s = g.init(seed, n), k = 0; while (!g.result(s) && k++ < 3000) { s = g.apply(s, g.bot(s, s.turn ? 0 : 2, Math.random)); assert.ok(s); } const e = g.result(s); assert.ok(e, `${game} ${n} ${seed}`); if (e.winner < 0) ties++; else wins[e.winner]++; } assert.ok(wins[0] > 120 / n, `${game} ${n}: ${wins}, gleich ${ties}`); }
 });
 test('Ludo und Letzte Karte zu viert enden immer', async () => {
   const { RULES } = await import('../js/rules/index.js');

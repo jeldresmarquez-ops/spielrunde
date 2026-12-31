@@ -3,6 +3,7 @@ import { nextTo, strike, wait } from './kit.js';
 import { buzz } from '../haptic.js';
 import { winLine } from '../rules/ttt.js';
 import { corner, GOAL, HOME, options, spot, TRACK } from '../rules/ludo.js';
+import { cardsFor } from '../rules/memory.js';
 import { NAMES, PICS } from './art.js';
 
 export function ttt(el, { play }) {
@@ -17,8 +18,8 @@ export function ttt(el, { play }) {
   return { show, move: async (p, m, n) => { show(n); await wait(420); const w = winLine(n); if (w) { strike(el.firstChild, cells[w[0]], cells[w[2]]); await wait(600); } }, turn: (s, on) => cells.forEach((c, i) => { c.disabled = !on || s.cells[i] >= 0; }) };
 }
 
-export function memory(el, { side, play }) {
-  el.innerHTML = `<div class="board mem">${Array.from({ length: 20 }, (_, i) => `<button class="card" style="--i:${i};--t:${(i * 37) % 9 - 4}deg"><span class="flip"><i class="bk"></i><i class="fr"></i></span></button>`).join('')}</div>`;
+export function memory(el, { side, play, n: players = 2 }) {
+  el.innerHTML = `<div class="board mem${players > 2 ? ' many' : ''}">${Array.from({ length: cardsFor(players) }, (_, i) => `<button class="card" style="--i:${i};--t:${(i * 37) % 9 - 4}deg"><span class="flip"><i class="bk"></i><i class="fr"></i></span></button>`).join('')}</div>`;
   const cards = [...el.querySelectorAll('.card')];
   cards.forEach((c, i) => { c.onclick = () => play(i); });
   const face = (s, i, up) => { const c = cards[i]; if (up) c.querySelector('.fr').innerHTML = PICS[s.cards[i]]; c.classList.toggle('up', up); c.setAttribute('aria-label', up ? NAMES[s.cards[i]] : `Karte ${i + 1}, verdeckt`); };

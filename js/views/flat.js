@@ -164,16 +164,17 @@ export function soccer(el, { side, play }) {
 }
 
 // ---------- Käsekästchen ----------
-export function boxes(el, { side, play }) {
+export function boxes(el, { side, play, n: players = 2 }) {
+  const [LINE, FILL] = players > 2 ? [['#ea4f3b', '#f5bd1c', '#35b56a', '#3f8fe8'], ['#c23a28', '#d19c08', '#23914f', '#2a6fc0']] : [DUO, DARK];
   let s = null, on = false, fly = null, pops = {}, hover = -1; const Q = 60, O = 30;
   const top = () => (st.h - 360) / 2 + O, ends = e => { const y0 = top(); if (e < 30) { const c = e % N, r = (e - c) / N; return [O + c * Q, y0 + r * Q, O + (c + 1) * Q, y0 + r * Q]; } const i = e - 30, c = i % 6, r = (i - c) / 6; return [O + c * Q, y0 + r * Q, O + c * Q, y0 + (r + 1) * Q]; };
   const bar = (ctx, [a, b, c, d], w, col) => { ctx.lineCap = 'butt'; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); ctx.lineCap = 'round'; };
   const st = stage(el, 360, 360, (ctx, t, dt, B) => {
     fill(ctx, B, '#ddd2ff'); const y0 = top(); if (!s) return;
-    s.own.forEach((o, b) => { const x = O + b % N * Q, y = y0 + Math.floor(b / N) * Q; rect(ctx, x, y, Q, Q, 0, (b % N + Math.floor(b / N)) % 2 ? '#d3c6fb' : '#d9cdfe'); if (o < 0) return; const p = pops[b] ? Math.min(1, (t - pops[b]) * 4) : 1, k = p < 0 ? 0 : ease.back(p), z = Q * k; rect(ctx, x + (Q - z) / 2, y + (Q - z) / 2, z, z, 0, DARK[o]); if (k > .3) star(ctx, x + Q / 2, y + Q / 2, 13 * k, 0, '#ffffff8c'); });
-    for (let e = 0; e < EDGES; e++) { const o = s.edges[e], q = ends(e); if (o < 0) bar(ctx, q, 13, on && e === hover ? DUO[side] + '99' : '#f1ebff'); }
-    for (let e = 0; e < EDGES; e++) { const o = s.edges[e]; if (o >= 0) { const q = ends(e); bar(ctx, q, 13, DUO[o]); if (e === s.last && !fly) { ctx.globalAlpha = .35 + .35 * Math.sin(t * 5); bar(ctx, q, 5, '#fff'); ctx.globalAlpha = 1; } } }
-    if (fly) { const [a, b, c, d] = ends(fly.e); bar(ctx, [a, b, lerp(a, c, fly.k), lerp(b, d, fly.k)], 13, DUO[fly.c]); }
+    s.own.forEach((o, b) => { const x = O + b % N * Q, y = y0 + Math.floor(b / N) * Q; rect(ctx, x, y, Q, Q, 0, (b % N + Math.floor(b / N)) % 2 ? '#d3c6fb' : '#d9cdfe'); if (o < 0) return; const p = pops[b] ? Math.min(1, (t - pops[b]) * 4) : 1, k = p < 0 ? 0 : ease.back(p), z = Q * k; rect(ctx, x + (Q - z) / 2, y + (Q - z) / 2, z, z, 0, FILL[o]); if (k > .3) star(ctx, x + Q / 2, y + Q / 2, 13 * k, 0, '#ffffff8c'); });
+    for (let e = 0; e < EDGES; e++) { const o = s.edges[e], q = ends(e); if (o < 0) bar(ctx, q, 13, on && e === hover ? LINE[side] + '99' : '#f1ebff'); }
+    for (let e = 0; e < EDGES; e++) { const o = s.edges[e]; if (o >= 0) { const q = ends(e); bar(ctx, q, 13, LINE[o]); if (e === s.last && !fly) { ctx.globalAlpha = .35 + .35 * Math.sin(t * 5); bar(ctx, q, 5, '#fff'); ctx.globalAlpha = 1; } } }
+    if (fly) { const [a, b, c, d] = ends(fly.e); bar(ctx, [a, b, lerp(a, c, fly.k), lerp(b, d, fly.k)], 13, LINE[fly.c]); }
     for (let r = 0; r <= N; r++) for (let c = 0; c <= N; c++) dot(ctx, O + c * Q, y0 + r * Q, 11, INK);
     if (on && s.edges.every(e => e < 0)) label(ctx, 'Tippe zwischen zwei Punkte', 180, y0 + 150, 20, '#fff', true);
   }, { tall: 1.7 });
@@ -182,7 +183,7 @@ export function boxes(el, { side, play }) {
   return { show: n => { s = n; }, destroy: st.stop, turn: (n, a) => { s = n; on = a; if (!a) hover = -1; },
     async move(p, m, n, mine) {
       s = p; fly = { e: m, k: 0, c: p.turn }; await tween(mine ? 180 : 280, k => { fly.k = k; }); fly = null; const t = performance.now() / 1000; n.got.forEach((b, i) => { pops[b] = t + i * .1; }); s = n;
-      for (const b of n.got) st.burst(O + (b % N + .5) * Q, top() + (Math.floor(b / N) + .5) * Q, DUO[p.turn], 16, 150); if (n.got.length && !n.own.every(o => o >= 0) && mine) st.note(n.got.length > 1 ? 'Doppelt!' : 'Nochmal!', 180, top() + 150, '#fff', 34); await wait(n.got.length ? 420 : 140);
+      for (const b of n.got) st.burst(O + (b % N + .5) * Q, top() + (Math.floor(b / N) + .5) * Q, LINE[p.turn], 16, 150); if (n.got.length && !n.own.every(o => o >= 0) && mine) st.note(n.got.length > 1 ? 'Doppelt!' : 'Nochmal!', 180, top() + 150, '#fff', 34); await wait(n.got.length ? 420 : 140);
     } };
 }
 
