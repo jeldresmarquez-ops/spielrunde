@@ -231,3 +231,41 @@ test('Schiffe: nebeneinander erlaubt, versenkt markiert nichts von selbst', asyn
   let s = apply(apply(init(), 'p' + side.join()), 'p' + side.join()); for (const c of [32, 33]) s = apply(s, c);
   assert.equal(s.hit, 2); assert.deepEqual(s.shots[1], [32, 33]); assert.equal(result(s), null);
 });
+async function trio(game, size = 3) {
+  const { GroupRoom } = await import('../js/group.js'), hub = new Fake(), all = [GroupRoom.host(game, 'P0', size, { transport: hub.client('p0') })]; await all[0].ready;
+  for (let i = 1; i < size; i++) { const r = GroupRoom.join(all[0].code, 'P' + i, { transport: hub.client('p' + i) }); all.push(r); await r.ready; await wait(80); }
+  return { hub, all, GroupRoom };
+}
+const same = async (all, f) => { for (let k = 0; k < 80 && !all.every(f); k++) await wait(20); assert.ok(all.every(f)); };
+test('Runde zu dritt und viert: alle sehen dasselbe, Revanche', async () => {
+  const { RULES } = await import('../js/rules/index.js');
+  for (const [game, size] of [['cards', 3], ['ludo', 4]]) {
+    const { all } = await trio(game, size); await same(all, r => !r.view().waiting); assert.deepEqual(all.map(r => r.role), [...Array(size).keys()]);
+    let n = 0; const until = async stop => { while (!all[0].view().result && n < stop) { const p = all.find(r => r.view().myTurn); assert.ok(p, 'einer ist dran'); assert.ok(p.play(RULES[game].bot(p.view().state, 1, Math.random))); n++; await same(all, r => r.view().moves.length === n); } };
+    await until(game === 'cards' ? 400 : 60); for (const r of all) assert.deepEqual(r.view().state, all[0].view().state);
+    if (game === 'cards') { const w = all[0].view().result.winner; assert.equal(all[0].view().score[w], 1); all[1].nextRound(); assert.equal(all[1].view().round, 1); all[0].nextRound(); await same(all, r => r.view().round === 2 && r.view().score[w] === 1); assert.ok(all[1].view().myTurn); }
+    await Promise.all(all.map(r => r.close()));
+  }
+});
+test('Runde: verpasste Züge, einer geht, Bot übernimmt, zu viele Spieler, Neustart', async () => {
+  const { RULES } = await import('../js/rules/index.js'), { all, hub, GroupRoom } = await trio('cards', 3); let [a, b, c] = all;
+  await same(all, r => !r.view().waiting); const go = r => r.play(RULES.cards.bot(r.view().state, 1, Math.random));
+  const d = GroupRoom.join(a.code, 'P9', { transport: hub.client('p9') }); await d.ready; await wait(120); assert.equal(d.error, 'full'); await d.close();
+  const who = () => all.find(r => r.view().myTurn);
+  hub.down.add('p2'); for (let i = 0; i < 6 && who() !== c; i++) { if (!who()) break; go(who()); await wait(40); } hub.down.delete('p2'); await c.pulse(); await a.pulse(); await same(all, r => r.view().moves.length === a.view().moves.length);
+  const saved = JSON.parse(JSON.stringify(b)); await b.close(); b = all[1] = new GroupRoom(saved, { transport: hub.client('p1b') }); await b.ready; await wait(80); assert.equal(b.role, 1); assert.deepEqual(b.view().moves, a.view().moves);
+  await c.close({ erase: true }); await wait(80); assert.ok(a.isBot(2) && b.isBot(2)); all.pop();
+  for (let i = 0; i < 30 && !a.view().result; i++) { if (a.view().turn === 2) await a.think(0); else go(who()); await wait(50); } assert.deepEqual(a.view().state, b.view().state);
+  await a.close({ erase: true }); await wait(60); assert.ok(b.gone); await b.close();
+});
+test('Runde allein mit Bots und mit Auffüllen', async () => {
+  const { GroupRoom } = await import('../js/group.js'), r = GroupRoom.solo('ludo', 'Ich', 4, 1, {}); assert.equal(r.view().side, 0);
+  const { RULES } = await import('../js/rules/index.js'); for (let i = 0; i < 60; i++) if (r.view().myTurn) r.play(RULES.ludo.bot(r.view().state, 1, Math.random)); else await r.think(0); assert.equal(r.view().moves.length, 60); await r.close();
+  const { all, hub } = await trio('cards', 3), h = GroupRoom.host('cards', 'H', 4, { transport: hub.client('h') }); await h.ready; const g = GroupRoom.join(h.code, 'G', { transport: hub.client('g') }); await g.ready; await wait(100);
+  assert.ok(h.view().waiting); assert.equal(h.left, 2); h.fill(); await wait(80); assert.ok(!g.view().waiting && g.isBot(3) && g.role === 1);
+  const n = Room.join(h.code, 'N', { transport: hub.client('n') }); await n.ready; await wait(80); assert.equal(n.error, 'group'); await Promise.all([...all, h, g, n].map(x => x.close()));
+});
+test('Ludo und Letzte Karte zu viert enden immer', async () => {
+  const { RULES } = await import('../js/rules/index.js');
+  for (const game of ['ludo', 'cards']) for (const n of [3, 4]) { const wins = Array(n).fill(0); for (let seed = 1; seed <= 24; seed++) { const g = RULES[game]; let s = g.init(seed, n), k = 0; while (!g.result(s) && k++ < 4000) { s = g.apply(s, g.bot(s, s.turn ? 0 : 2, Math.random)); assert.ok(s); } assert.ok(g.result(s), `${game} ${n} ${seed}`); wins[g.result(s).winner]++; } assert.ok(wins[0] > 24 / n, `${game} ${wins}`); }
+});

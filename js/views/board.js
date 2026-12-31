@@ -1,7 +1,8 @@
 // Brettspiele aus HTML-Elementen: Tic Tac Toe, Memory, Mancala, Mensch ärgere dich nicht
 import { nextTo, strike, wait } from './kit.js';
+import { buzz } from '../haptic.js';
 import { winLine } from '../rules/ttt.js';
-import { GOAL, HOME, options, spot, TRACK } from '../rules/ludo.js';
+import { corner, GOAL, HOME, options, spot, TRACK } from '../rules/ludo.js';
 import { NAMES, PICS } from './art.js';
 
 export function ttt(el, { play }) {
@@ -62,20 +63,21 @@ export function mancala(el, { side, play }) {
 }
 
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
-export function ludo(el, { side, play }) {
-  const pos = ([x, y]) => (side ? [10 - x, 10 - y] : [x, y]), css = q => { const [x, y] = pos(q); return `left:${x / 11 * 100}%;top:${y / 11 * 100}%`; };
+export function ludo(el, { side, play, n = 2 }) {
+  // Das Brett ist so gedreht, dass die eigene Ecke immer oben links liegt.
+  const seats = [...Array(n).keys()], turns = corner(side, n), pos = q => { let [x, y] = q; for (let i = 0; i < turns; i++) [x, y] = [y, 10 - x]; return [x, y]; }, start = i => { const k = seats.find(s => corner(s, n) * 10 === i); return k === undefined ? '' : 's' + k; }, css = q => { const [x, y] = pos(q); return `left:${x / 11 * 100}%;top:${y / 11 * 100}%`; };
   const cell = (q, cls) => `<i class="fd ${cls}" style="${css(q)}"></i>`;
-  el.innerHTML = `<div class="board ludo">${TRACK.map((q, i) => cell(q, i === 0 ? 's0' : i === 20 ? 's1' : '')).join('')}${GOAL.map((g, k) => g.map(q => cell(q, 's' + k)).join('')).join('')}${HOME.map((g, k) => g.map(q => cell(q, 'h' + k)).join('')).join('')}
-    ${[0, 1].map(k => [0, 1, 2, 3].map(i => `<button class="man m${k}" data-k="${k}" data-i="${i}" aria-label="Figur ${i + 1}"><svg viewBox="0 0 40 48"><path d="M20 46C9 46 4 43 4 39c0-4 8-8 10-18h12c2 10 10 14 10 18 0 4-5 7-16 7z"/><circle cx="20" cy="13" r="11"/></svg></button>`).join('')).join('')}
+  el.innerHTML = `<div class="board ludo">${TRACK.map((q, i) => cell(q, start(i))).join('')}${seats.map(k => GOAL[corner(k, n)].map(q => cell(q, 's' + k)).join('') + HOME[corner(k, n)].map(q => cell(q, 'h' + k)).join('')).join('')}
+    ${seats.map(k => [0, 1, 2, 3].map(i => `<button class="man m${k}" data-k="${k}" data-i="${i}" aria-label="Figur ${i + 1}"><svg viewBox="0 0 40 48"><path d="M20 46C9 46 4 43 4 39c0-4 8-8 10-18h12c2 10 10 14 10 18 0 4-5 7-16 7z"/><circle cx="20" cy="13" r="11"/></svg></button>`).join('')).join('')}
     <button class="die" aria-label="Würfeln"><span>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<i data-n="${n}"></i>`).join('')}</span></button></div>`;
-  const men = [0, 1].map(k => [...el.querySelectorAll(`.m${k}`)]), die = el.querySelector('.die');
+  const men = seats.map(k => [...el.querySelectorAll(`.m${k}`)]), die = el.querySelector('.die');
   const face = n => { die.dataset.v = n; die.querySelectorAll('i').forEach(p => p.classList.toggle('on', (PIPS[n] || []).includes(Number(p.dataset.n)))); if (n) die.setAttribute('aria-label', `Würfel zeigt ${n}`); };
-  const place = (k, i, p) => { const [x, y] = pos(spot(k, p, i)); men[k][i].style.left = x / 11 * 100 + '%'; men[k][i].style.top = y / 11 * 100 + '%'; men[k][i].style.zIndex = Math.round(y * 2) + 5; };
+  const place = (k, i, p) => { const [x, y] = pos(spot(corner(k, n), p, i)); men[k][i].style.left = x / 11 * 100 + '%'; men[k][i].style.top = y / 11 * 100 + '%'; men[k][i].style.zIndex = Math.round(y * 2) + 5; };
   const show = s => { s.men.forEach((a, k) => a.forEach((p, i) => place(k, i, p))); face(s.die || s.rolled || 6); };
   let auto = 0;
   die.onclick = () => play('w');
   men[side].forEach((b, i) => { b.onclick = () => play(i); });
-  men[1 - side].forEach(b => { b.disabled = true; b.tabIndex = -1; });
+  men.forEach((a, k) => k !== side && a.forEach(b => { b.disabled = true; b.tabIndex = -1; }));
   return { show, destroy: () => clearTimeout(auto),
     turn(s, on) {
       clearTimeout(auto);
@@ -85,6 +87,7 @@ export function ludo(el, { side, play }) {
       if (can.length === 1) auto = setTimeout(() => play(can[0]), 450);
     },
     async move(p, m, n) {
+      buzz(10);
       if (m === 'w') {
         die.dataset.t = p.turn; die.classList.add('roll');
         for (let i = 0; i < 6; i++) { face(1 + (n.rolled + i * 2 + 1) % 6); await wait(75); }
@@ -93,7 +96,7 @@ export function ludo(el, { side, play }) {
       }
       const k = p.turn, from = p.men[k][m], to = n.men[k][m];
       for (let q = Math.max(from + 1, 0); q <= to; q++) { place(k, m, q); nextTo(men[k][m], 'hop'); await wait(170); }
-      if (n.hit >= 0) { nextTo(men[1 - k][n.hit], 'hitt'); await wait(150); place(1 - k, n.hit, -1); await wait(400); }
+      if (n.hit >= 0) { buzz(35); nextTo(men[n.hitBy][n.hit], 'hitt'); await wait(150); place(n.hitBy, n.hit, -1); await wait(400); }
       await wait(80);
     } };
 }

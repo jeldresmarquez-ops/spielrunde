@@ -1,6 +1,6 @@
 // Billard: blauer Tisch, Queue zum Drehen, Kraftleiste links, Feinrad rechts, Effet oben rechts.
 // Hochkant steht der Tisch, im Querformat liegt er. Gerechnet wird immer auf 500 × 1000 (siehe rules/pool.js).
-import { C, clamp, dot, ease, label, play as film, rect, stage, touch, tween, wait } from './kit.js';
+import { C, clamp, dot, ease, glide, label, play as film, rect, stage, touch, tween, wait } from './kit.js';
 import { free, H, HOLES, kind, R, W } from '../rules/pool.js';
 
 const RGB = [[250, 248, 240], [246, 196, 24], [30, 84, 196], [218, 42, 38], [104, 48, 160], [240, 116, 24], [22, 134, 70], [132, 28, 38], [24, 24, 28]];
@@ -38,6 +38,7 @@ function roll(b, dx, dy) {
 }
 
 export function pool(el, { side, play, link }) {
+  const aimAt = glide(); // Zielen des Gegners, geglättet
   let s = null, on = false, cue = [250, 770], ang = -Math.PI / 2, power = 0, grab = null, view = null, stick = null, spin = [0, 0], big = false, foe = null, told = 0, gone = [], wheel = 0, sent = '';
   const balls = {}, put = {}, wide = () => el.clientWidth > el.clientHeight * 1.12;
   // Aufteilung: o = linke obere Ecke der Spielfläche
@@ -78,7 +79,7 @@ export function pool(el, { side, play, link }) {
     for (let i = 0; i < 7; i++) { const u = x + 14 + i * 34, k = g < 0 ? 0 : (g ? 9 : 1) + i; dot(ctx, u, y, 15, '#0a1220', act ? C.accent : '#3a4b66', 2); if (k && s.balls.some(b => b.k === k)) flatBall(ctx, k, u, y, 14); }
     if (g >= 0 && !s.balls.some(b => kind(b.k) === g)) flatBall(ctx, 8, x + 14, y, 14);
   };
-  const st = stage(el, 740, 1190, (ctx, t, dt, B) => {
+  const st = stage(el, 740, 1190, (ctx, t, dt, B) => { seeFoe();
     const f = wide(); if (f !== G.flat || !st.done) { st.fit(f ? 1250 : 740, f ? 690 : 1190); G = L(); st.done = true; for (const k in put) delete put[k]; }
     const bg = ctx.createRadialGradient(st.w / 2, st.h / 2, 0, st.w / 2, st.h / 2, Math.max(B.w, B.h) * .7); bg.addColorStop(0, '#24406b'); bg.addColorStop(1, '#0b1424'); ctx.fillStyle = bg; ctx.fillRect(B.x0, B.y0, B.w, B.h); if (!s) return;
     row(ctx, side, 24, 64); row(ctx, 1 - side, G.flat ? 900 : 330, 64, true); table(ctx);
@@ -102,7 +103,7 @@ export function pool(el, { side, play, link }) {
     if (s.hand && on) { dot(ctx, ...P(x, y), 30 + Math.sin(t * 5) * 3, null, bad ? '#ff3b2e' : '#ffffffcc', 3); if (grab !== 'place' && !power) { const [a, b] = P(x, y); for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(a + i * 46, b + j * 46); ctx.lineTo(a + i * 36 + j * 7, b + j * 36 + i * 7); ctx.lineTo(a + i * 36 - j * 7, b + j * 36 - i * 7); ctx.fill(); } } }
     if (stick) drawStick(ctx, x, y, ...stick); else if (aim && !bad && grab !== 'place') drawStick(ctx, x, y, aim[0], aim[1], aim[2] * 1.5);
     if (big) { ctx.fillStyle = '#050a14c8'; ctx.fillRect(B.x0, B.y0, B.w, B.h); const cx = st.w / 2, cy = st.h / 2, q = 170; const g = ctx.createRadialGradient(cx - 60, cy - 70, 20, cx, cy, q); g.addColorStop(0, '#fff'); g.addColorStop(1, '#c9c5b6'); dot(ctx, cx, cy, q, g); ctx.strokeStyle = '#0002'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx - q, cy); ctx.lineTo(cx + q, cy); ctx.moveTo(cx, cy - q); ctx.lineTo(cx, cy + q); ctx.stroke(); dot(ctx, cx + spin[0] * 12, cy - spin[1] * 12, 22, '#e2352c', '#fff', 4); label(ctx, 'Wo triffst du die Weiße?', cx, cy - q - 46, 34, '#fff', true); label(ctx, 'Daneben tippen schließt', cx, cy + q + 46, 26, '#c8d6ea', true); }
-    if (on && !link.bot && t - told > .18) { const [a, b] = spot(), m = [Math.round(u * 1000), Math.round(v * 1000), Math.round(power), Math.round(a), Math.round(b)], k = m.join(); if (k !== sent) { sent = k; told = t; link.tell({ q: m }); } }
+    if (on && !link.bot && t - told > link.gap()) { const [a, b] = spot(), m = [Math.round(u * 1000), Math.round(v * 1000), Math.round(power), Math.round(a), Math.round(b)], k = m.join(); if (k !== sent) { sent = k; told = t; link.tell({ q: m }); } }
   });
   const inside = ([x, y, w, h], a, b, m = 0) => a > x - m && a < x + w + m && b > y - m && b < y + h + m;
   const turnTo = (a, b) => { const [x, y] = back(a, b), [u, v] = spot(); return Math.atan2(y - v, x - u); };
@@ -133,11 +134,12 @@ export function pool(el, { side, play, link }) {
       on = false; stick = [Math.cos(ang), Math.sin(ang), p * 1.5]; play([...(s.hand ? cue : [0, 0]), Math.round(Math.cos(ang) * 1e4), Math.round(Math.sin(ang) * 1e4), p, ...spin].join());
     },
   });
-  link.hear(x => { const q = x?.q; if (on || !Array.isArray(q) || q.length !== 5 || !q.every(Number.isFinite)) return; const l = Math.hypot(q[0], q[1]) || 1; foe = { u: q[0] / l, v: q[1] / l, p: clamp(q[2], 0, 100), at: [clamp(q[3], R, W - R), clamp(q[4], R, H - R)] }; });
+  link.hear((x, c) => { const q = x?.q; if (!on && !view && Array.isArray(q) && q.length === 5 && q.every(Number.isFinite)) aimAt.push(c, q); });
+  const seeFoe = () => { const q = !on && !view && !stick && aimAt.at(); if (!q) return; const l = Math.hypot(q[0], q[1]) || 1; foe = { u: q[0] / l, v: q[1] / l, p: clamp(q[2], 0, 100), at: [clamp(q[3], R, W - R), clamp(q[4], R, H - R)] }; };
   const sunkNow = n => [...Array(15).keys()].map(i => i + 1).filter(k => !n.balls.some(b => b.k === k));
   return { show: n => { s = n; gone = sunkNow(n); }, destroy: st.stop,
     turn(n, a) {
-      const fresh = a && !on; s = n; on = a; if (!fresh) return; stick = foe = null; power = 0; spin = [0, 0]; big = false; grab = null;
+      const fresh = a && !on; s = n; on = a; if (!fresh) return; stick = foe = null; aimAt.clear(); power = 0; spin = [0, 0]; big = false; grab = null;
       if (n.hand && !free(n, ...cue)) { cue = [250, 770]; for (let i = 0; i < 60 && !free(n, ...cue); i++) cue = [60 + (i * 97) % 380, 780 + (i * 53) % 180]; }
       // Queue zeigt zu Beginn auf die nächste passende Kugel
       const [x, y] = spot(), g = group(side), mine = n.balls.filter(b => b.k && (g < 0 ? b.k !== 8 : kind(b.k) === g)), all = mine.length ? mine : n.balls.filter(b => b.k === 8);
@@ -145,7 +147,7 @@ export function pool(el, { side, play, link }) {
     },
     async move(p, m, n, mine, rules) {
       const v = m.split(',').map(Number), l = Math.hypot(v[2], v[3]), u = [v[2] / l, v[3] / l], rec = [], pull = v[4] * 1.5; s = p; if (p.hand) cue = [v[0], v[1]];
-      if (!mine) { const to = Math.atan2(u[1], u[0]), from = foe ? Math.atan2(foe.v, foe.u) : to + (link.bot ? .5 : 0); let d = to - from; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; foe = null; if (Math.abs(d) > .002) await tween(link.bot ? 700 : 200, q => { const a = from + d * q; stick = [Math.cos(a), Math.sin(a), 0]; }, ease.inOut); if (link.bot) await tween(420, q => { stick = [...u, pull * q]; }, ease.inOut); }
+      if (!mine) { const to = Math.atan2(u[1], u[0]), from = foe ? Math.atan2(foe.v, foe.u) : to + (link.bot ? .5 : 0); let d = to - from; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; foe = null; aimAt.clear(); if (Math.abs(d) > .002) await tween(link.bot ? 700 : 200, q => { const a = from + d * q; stick = [Math.cos(a), Math.sin(a), 0]; }, ease.inOut); if (link.bot) await tween(420, q => { stick = [...u, pull * q]; }, ease.inOut); }
       await tween(80, q => { stick = [...u, pull * (1 - q) - 5 * q]; }, ease.in); stick = null;
       rules.apply(p, m, rec); view = { f: rec[0], k: (p.hand ? [{ k: 0 }, ...p.balls.filter(b => b.k)] : p.balls).map(b => b.k), sink: {} };
       await film(rec, (f, i, old) => { view.f = f; if (old) f.forEach((b, j) => { if (b[2] && !old[j]?.[2]) { const k = view.k[j], c = RGB[k > 8 ? k - 8 : k]; st.burst(...P(b[0], b[1]), `rgb(${c})`, 20, 340, 500); if (k) gone = [...gone.filter(q => q !== k), k]; } }); }, 1.45);

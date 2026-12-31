@@ -1,7 +1,9 @@
 // Werkzeuge für alle gezeichneten Spiele.
+import { buzz } from '../haptic.js';
 export const C = { bg: '#0e2629', panel: '#17383b', line: '#2b5154', text: '#f5f0e3', soft: '#a9c0bd', accent: '#ffb454', red: '#ea4f3b', yellow: '#ffd042', blue: '#2467b0', light: '#e6ddc8', dark: '#6a998c', ink: '#2c2522' };
 export const SIDE = [C.red, C.yellow];
 export const FONT = 'ui-rounded,"SF Pro Rounded",system-ui,"Segoe UI",sans-serif';
+export const tenth = v => Math.round(v * 10) / 10;
 export const lerp = (a, b, k) => a + (b - a) * k;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -60,7 +62,7 @@ export function stage(el, w0, h0, draw, { tall = 1, wide = 1 } = {}) {
   })();
   return { cv, fit: (a, b) => { if (a !== w0 || b !== h0) { w0 = a; h0 = b; measure(); } }, get w() { return w; }, get h() { return h; }, get box() { return B; },
     at: e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * B.w + B.x0, (e.clientY - b.top) / b.height * B.h + B.y0]; },
-    burst: (x, y, c, n = 14, v = 130, g = 260) => { for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = v * (.3 + Math.random()); sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - v * .3, g, c, r: 2 + Math.random() * 3, t: 0, life: .4 + Math.random() * .4 }); } },
+    burst: (x, y, c, n = 14, v = 130, g = 260) => { if (n > 5) buzz(Math.min(45, 6 + n)); for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = v * (.3 + Math.random()); sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - v * .3, g, c, r: 2 + Math.random() * 3, t: 0, life: .4 + Math.random() * .4 }); } },
     note: (text, x, y, c = C.text, size = 26) => notes.push({ text, x: clamp(x, 60, w - 60), y, c, size, t: 0 }),
     stop: () => { live = false; } };
 }
@@ -125,15 +127,49 @@ export function arrow(ctx, x, y, dx, dy, power) {
   ctx.strokeStyle = c; ctx.lineWidth = 5; ctx.setLineDash([1, 10]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke(); ctx.setLineDash([]);
   const ex = x + dx, ey = y + dy; poly(ctx, [[ex + ux * 14, ey + uy * 14], [ex - uy * 9, ey + ux * 9], [ex + uy * 9, ey - ux * 9]], c);
 }
-// Aufgezeichnete Physikbilder abspielen (60 Bilder = 1 Sekunde × tempo)
+// Zwischenbild: Punkte [x, y] oder [x, y, Zustand] und Körper [x, y, cos, sin]. Große Sprünge bleiben Sprünge.
+const between = (a, b, k) => {
+  if (!a || !b) return a;
+  if (Array.isArray(a)) {
+    if (typeof a[0] !== 'number') return a.map((q, i) => between(q, b[i], k));
+    if (a.length !== b.length || Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) > 120) return a;
+    return a.map((v, i) => (i === 2 && a.length === 3 ? v : v + (b[i] - v) * k));
+  }
+  return Object.fromEntries(Object.keys(a).map(q => [q, between(a[q], b[q], k)]));
+};
+// Aufgezeichnete Physikbilder abspielen (60 Bilder = 1 Sekunde × tempo), weich auf jedem Bildschirm
 export async function play(frames, f, speed = 1) {
   const t0 = performance.now(), last = frames.length - 1;
   for (let old = -1; ;) {
-    const i = Math.min(last, Math.floor((performance.now() - t0) * .06 * speed));
-    if (i !== old) { f(frames[i], i, frames[old] || null); old = i; }
+    const at = Math.min(last, (performance.now() - t0) * .06 * speed), i = Math.floor(at);
+    f(i < last ? between(frames[i], frames[i + 1], at - i) : frames[i], i, frames[old] || null); old = i;
     if (i >= last) return;
     await frame();
   }
+}
+// Bewegungen des Gegners glätten: Seine Punkte kommen ungleichmäßig an. Gezeigt werden sie einen Moment später, dafür gleichmäßig.
+// push(Uhr des Senders, Werte); at() = Werte für jetzt oder null. Die Verzögerung passt sich der Leitung an.
+export function glide() {
+  let list = [], off = Infinity, late = 0, gap = 50, delay = 70, seen = 0;
+  return {
+    get empty() { return !list.length; }, clear() { list = []; },
+    push(c, v) {
+      const now = performance.now(), o = now - c, prev = list.at(-1);
+      if (prev && c <= prev.c) return;
+      const dt = prev ? c - prev.c : 0; if (dt > 1500) list = [];
+      off = Math.min(o, off + dt * .005); late = Math.max(o - off, late - dt * .03); if (dt && dt < 400) gap += (dt - gap) * .15;
+      list.push({ c, v }); if (list.length > 40) list.shift();
+    },
+    at() {
+      if (!list.length) return null;
+      const now = performance.now(), el = Math.min(100, now - seen); seen = now;
+      const to = Math.max(25, Math.min(300, late * .9 + gap * 1.15)); delay += Math.max(-.08 * el, Math.min(.2 * el, to - delay));
+      const t = now - off - delay; while (list.length > 2 && list[1].c <= t) list.shift();
+      const [a, b] = list; if (!b) return a.v; if (t <= a.c) return a.v;
+      const k = Math.min((t - a.c) / (b.c - a.c), 1 + 60 / (b.c - a.c)); // kurz weiterlaufen lassen, wenn etwas fehlt
+      return a.v.map((q, i) => q + (b.v[i] - q) * k);
+    },
+  };
 }
 const images = {};
 export function image(svg) {

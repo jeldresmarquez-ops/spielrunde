@@ -18,3 +18,6 @@
 - Flacher Stil mit dicken Linien: `js/views/flat.js` (Tischtennis, Tiere, Fußball-Billard, Käsekästchen, Cornhole, Flappy Jump). Billard: `js/views/pool.js`. Die Tiere haben ihren Umriss in `js/rules/animals.js`, Zeichnung und Physik nutzen denselben.
 - Gelöschte Freunde stehen in `db.gone` und kommen nur über den persönlichen Code zurück.
 - Farben (`js/theme.js`): Hintergrund und Knöpfe lassen sich in den Einstellungen ändern.
+- Weiche Online-Bewegungen: `js/peer.js` verbindet zwei Handys direkt (WebRTC, Absprache verschlüsselt über den Raum); klappt das nicht, läuft alles über den Vermittler. Live-Punkte tragen Nummer und Uhr des Senders, `glide()` in `js/views/kit.js` zeigt sie gleichmäßig. `play()` rechnet Zwischenbilder.
+- Runde zu dritt oder viert (`js/group.js`, Ludo und Letzte Karte): Der Gastgeber führt den Stand, freie oder verlassene Plätze spielt ein Bot auf seinem Handy. Regeln dafür: `init(seed, spieler)`.
+- Vibration: nur über `buzz()` aus `js/haptic.js` (Schalter in den Einstellungen). Anleitung mit Hand: Texte und Punkte in `js/views/teach.js`; neue Spiele dort und bei den Suchwörtern (`ALSO` in `js/app.js`) eintragen.

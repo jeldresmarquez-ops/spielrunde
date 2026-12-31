@@ -1,5 +1,6 @@
 // Flache Spiele mit dicken schwarzen Linien: Tischtennis, Tiere stapeln, Fußball-Billard, Käsekästchen, Cornhole, Flappy Jump
-import { C, clamp, dot, ease, frame, label, lerp, play as film, poly, rect, stage, touch, tween, wait } from './kit.js';
+import { C, clamp, dot, ease, frame, glide, label, lerp, play as film, poly, rect, stage, tenth, touch, tween, wait } from './kit.js';
+import { buzz } from '../haptic.js';
 import { BALL, BAT, FAST, LONG, OUT, path, WIDE } from '../rules/pong.js';
 import { DROP, KINDS, topOf } from '../rules/animals.js';
 import * as F from '../rules/soccer.js';
@@ -15,13 +16,13 @@ const text = (ctx, t, x, y, size, c = '#fff', align) => label(ctx, t, x, y, size
 
 export function pong(el, { side, play, link }) {
   // Netz bei y = 0, meine Hälfte unten (y > 0). mode: mine = Ball kommt zu mir, away = Ball fliegt weg, serve = Aufschlag
-  let s = null, on = false, mode = '', b = null, t = 0, me = { x: 0, y: 215, vx: 0, vy: 0 }, want = [0, 215], foe = { x: 0, y: -215 }, foeTo = [0, -215], ball = null, rate = 1, told = 0, stop = false, held = false, trail = [], hits = 0, live = 0;
+  let s = null, on = false, mode = '', b = null, t = 0, me = { x: 0, y: 215, vx: 0, vy: 0 }, want = [0, 215], foe = { x: 0, y: -215 }, foeTo = [0, -215], ball = null, rate = 1, told = 0, stop = false, held = false, trail = [], fix = 0; const foeAt = glide();
   const X = x => st.w / 2 + x, Y = y => st.h / 2 + y;
   const strike = p => {
     const v = clamp(Math.max(0, -me.vy) + Math.abs(me.vx) * .25, 0, 900), rally = s.rally;
     const lx = clamp(p.x * .3 + (p.x - me.x) * 1.5 + clamp(me.vx, -900, 900) * .1, -94, 94), ms = clamp(1040 - v * .72 - Math.min(rally, 18) * 13, FAST, 1100);
     const m = [clamp(p.x, -190, 190), clamp(p.y, 0, 290), lx, clamp(118 + v * .07 + (p.y - me.y) * -.4, 45, 183), ms].map(Math.round);
-    on = false; st.burst(X(p.x), Y(p.y), '#fff', 8, 120); navigator.vibrate?.(12); hits = 1; b = { x: m[0], y: m[1], lx: m[2], ly: m[3], ms: m[4] }; t = 0; rate = link.bot ? 1 : .9; mode = 'away'; play(m.join());
+    on = false; st.burst(X(p.x), Y(p.y), '#fff', 8, 120); buzz(18); b = { x: m[0], y: m[1], lx: m[2], ly: m[3], ms: m[4] }; t = 0; rate = link.bot ? 1 : clamp(900 / (900 + link.rtt()), .65, 1); mode = 'away'; play(m.join());
   };
   const bat = (ctx, x, y, c, up) => {
     const d = up ? -1 : 1; ctx.save(); ctx.translate(x, y); dot(ctx, 9, 4, BAT + 3, '#0003');
@@ -32,11 +33,11 @@ export function pong(el, { side, play, link }) {
     if (d > 0) { me.vx = lerp(me.vx, (me.x - ox) / d, .5); me.vy = lerp(me.vy, (me.y - oy) / d, .5); }
     if (mode === 'mine' && b) {
       for (let i = 1; i <= 4 && on; i++) { t += d * 250; const p = ball = path(b, t), mx = lerp(ox, me.x, i / 4), my = lerp(oy, me.y, i / 4); if (p.k >= 1 && Math.hypot(p.x - mx, p.y - my) < BALL + BAT - 2) { strike(p); break; } if (p.dead || p.y > OUT) { on = false; mode = 'lost'; play('m'); } }
-    } else if (mode === 'away' && b) { t += d * 1000 * rate; const p = path(b, t); ball = { ...p, x: -p.x, y: -p.y }; if (!link.bot && p.y > 185) rate = Math.max(.25, rate - d * 1.6); }
+    } else if (mode === 'away' && b) { t += d * 1000 * rate; const p = path(b, t); ball = { ...p, x: -p.x, y: -p.y }; if (!link.bot && p.y > 205) rate = Math.max(.25, rate - d * 1.6); }
     else if (mode === 'serve') { ball = { x: 0, y: (on ? 1 : -1) * 150, h: 3 + Math.abs(Math.sin(now * 4)) * 9, k: 1 }; if (on && Math.hypot(me.x, me.y - 150) < BALL + BAT) strike({ x: 0, y: 150 }); }
     if (link.bot && mode !== 'swing') foeTo = mode === 'away' && ball ? [clamp(ball.x * .8, -110, 110), -212] : [foeTo[0] * .96, -212];
-    foe.x = lerp(foe.x, foeTo[0], Math.min(1, d * 14)); foe.y = lerp(foe.y, foeTo[1], Math.min(1, d * 14));
-    if (!link.bot && !stop && now - told > .11 && Math.hypot(me.x - (link.lx ?? 999), me.y - (link.ly ?? 0)) > 3) { told = now; link.lx = me.x; link.ly = me.y; link.tell({ h: [Math.round(me.x), Math.round(me.y)] }); }
+    if (!link.bot && now > fix) foeTo = foeAt.at() || foeTo; const quick = Math.min(1, d * (link.bot ? 14 : 34)); foe.x = lerp(foe.x, foeTo[0], quick); foe.y = lerp(foe.y, foeTo[1], quick);
+    if (!link.bot && !stop && now - told > link.gap()) { told = now; link.tell({ h: [tenth(me.x), tenth(me.y)] }); }
     fill(ctx, B, '#fbd071'); const w = WIDE, h = LONG; rect(ctx, X(-w - 10), Y(-h - 10), 2 * w + 20, 2 * h + 20, 0, INK); rect(ctx, X(-w), Y(-h), 2 * w, 2 * h, 0, '#79cb3e'); ctx.fillStyle = '#fff'; ctx.fillRect(X(-5), Y(-h), 10, 2 * h);
     ctx.fillStyle = INK; ctx.fillRect(X(-w), Y(-7), 2 * w, 14); ctx.fillStyle = '#fff'; ctx.fillRect(X(-w), Y(-2), 2 * w, 4);
     if (s) { ctx.globalAlpha = .9; dot(ctx, B.x0, Y(0), 44, '#fff'); text(ctx, s.score[1 - side], B.x0 + 21, Y(-16), 22, DUO[1 - side]); dot(ctx, B.x0 + 21, Y(0), 2.5, '#474f5e'); text(ctx, s.score[side], B.x0 + 21, Y(17), 22, DUO[side]); ctx.globalAlpha = 1; }
@@ -49,7 +50,7 @@ export function pong(el, { side, play, link }) {
   }, { tall: 1.3, wide: 1.4 });
   const at = (x, y) => { held = true; want = [clamp(x - st.w / 2, -150, 150), clamp(y - st.h / 2 - 26, 24, 262)]; };
   touch(st, { down: at, move: at });
-  link.hear(x => { const h = x?.h; if (!Array.isArray(h) || h.length !== 2 || !h.every(Number.isFinite)) return; live = performance.now(); foeTo = [clamp(-h[0], -150, 150), clamp(-h[1], -262, -20)]; });
+  link.hear((x, c) => { const h = x?.h; if (Array.isArray(h) && h.length === 2 && h.every(Number.isFinite)) foeAt.push(c, [clamp(-h[0], -150, 150), clamp(-h[1], -262, -20)]); });
   const serve = () => { mode = 'serve'; b = null; trail = []; };
   return { show: n => { s = n; }, destroy: () => { stop = true; st.stop(); },
     turn(n, a) {
@@ -64,8 +65,8 @@ export function pong(el, { side, play, link }) {
       if (mine) { s = n; return; }
       const v = m.split(',').map(Number), hit = [-v[0], -v[1]];
       if (p.ball && b && mode === 'away') { // warten, bis der Ball beim Gegner ist
-        rate = link.bot ? 1 : 2.2; while (!stop && path(b, t).y < v[1] - 6 && path(b, t).k < 1.9) { if (path(b, t).k > .6) foeTo = [hit[0], hit[1] - 14]; await frame(); }
-      } else { mode = 'swing'; ball ||= { x: 0, y: -150, h: 4 }; if (link.bot) { foeTo = [0, -240]; await wait(500); } foeTo = [hit[0], hit[1] - 14]; await wait(link.bot ? 170 : 40); }
+        rate = link.bot ? 1 : 1.7; while (!stop && path(b, t).y < v[1] - 6 && path(b, t).k < 1.9) { if (path(b, t).k > .6) { foeTo = [hit[0], hit[1] - 14]; fix = performance.now() / 1000 + .16; } await frame(); }
+      } else { mode = 'swing'; ball ||= { x: 0, y: -150, h: 4 }; if (link.bot) { foeTo = [0, -240]; await wait(500); } foeTo = [hit[0], hit[1] - 14]; fix = performance.now() / 1000 + .16; await wait(link.bot ? 170 : 40); }
       if (stop) return; st.burst(X(hit[0]), Y(hit[1]), '#fff', 7, 110); s = n; b = n.ball; t = 0; mode = 'mine'; trail = [];
     } };
 }
@@ -122,8 +123,8 @@ export function animals(el, { side, play }) {
     async move(p, m, n, mine, rules) {
       if (!mine) { const [tx, r] = m.split(',').map(Number); on = true; await tween(650, q => { x = Math.round(tx * q); rot = Math.round(r * q); }, ease.inOut); await wait(200); on = false; }
       const rec = []; rules.apply(p, m, rec); const k = [...p.bodies.map(b => b.k), p.next]; film0 = { f: rec[0], k };
-      const land = rec.findIndex((f, i) => i > 3 && f.at(-1)[1] - rec[i - 1].at(-1)[1] < 1);
-      await film(rec, (f, i) => { film0.f = f; if (i === land) { shake = 1; navigator.vibrate?.(20); } }, 1.6);
+      let thud = 0; const land = rec.findIndex((f, i) => i > 3 && f.at(-1)[1] - rec[i - 1].at(-1)[1] < 1);
+      await film(rec, (f, i) => { film0.f = f; if (i >= land && land > 0 && !thud) { thud = shake = 1; buzz(25); } }, 1.6);
       if (n.lost >= 0) { st.note('Umgekippt!', 180, 170, '#fff', 38); await wait(900); } s = n; if (n.lost < 0) film0 = null; await wait(150);
     } };
 }
@@ -157,7 +158,7 @@ export function soccer(el, { side, play }) {
       const v = m.split(',').map(Number), rec = []; s = p;
       if (!mine) await tween(520, q => { sel = { i: v[0], v: (side ? [-v[1], -v[2]] : [v[1], v[2]]).map(x => x * q) }; }, ease.inOut); sel = null;
       rules.apply(p, m, rec); view = { f: rec[0], c: p.men.map(q => q.c) }; let shown = false;
-      await film(rec, f => { view.f = f; const y = f.at(-1)[1]; if (n.goal >= 0 && !shown && (y < -8 || y > F.H + 8)) { shown = true; const g = n.goal === side, [a, b] = P(...f.at(-1)); st.burst(a, b, DUO[n.goal], 50, 520, 700); st.note(g ? 'Tor!' : 'Tor für den Gegner', 340, 520, '#fff', g ? 110 : 54); navigator.vibrate?.(80); } }, 1.35);
+      await film(rec, f => { view.f = f; const y = f.at(-1)[1]; if (n.goal >= 0 && !shown && (y < -8 || y > F.H + 8)) { shown = true; const g = n.goal === side, [a, b] = P(...f.at(-1)); st.burst(a, b, DUO[n.goal], 50, 520, 700); st.note(g ? 'Tor!' : 'Tor für den Gegner', 340, 520, '#fff', g ? 110 : 54); buzz([40, 50, 90]); } }, 1.35);
       await wait(n.goal >= 0 ? 1100 : 120); s = n; view = null; last = null;
     } };
 }
@@ -222,7 +223,7 @@ export function cornhole(el, { side, play, link }) {
       const [dx, dy] = m.split(',').map(Number), a = K.start(p.seed, p.n), b = K.land(a, dx, dy), rec = []; s = p;
       if (!mine) { await tween(560, k => { v = [dx * k, dy * k]; }, ease.inOut); await wait(120); } v = null;
       rules.apply(p, m, rec); view = { f: rec[0], c: [...p.bags.map(q => q.c), p.turn], sink: {}, hide: true }; p.bags.forEach((q, i) => { if (q.in) view.sink[i] = -9; });
-      throwing = { k: 0, a: [a.x, a.y], b: [b.x, b.y], c: p.turn }; await tween(720, k => { throwing.k = k; }, ease.line); throwing = null; view.hide = false; st.burst(X + b.x, Y + b.y, '#fff', 8, 140); navigator.vibrate?.(15);
+      throwing = { k: 0, a: [a.x, a.y], b: [b.x, b.y], c: p.turn }; await tween(720, k => { throwing.k = k; }, ease.line); throwing = null; view.hide = false; st.burst(X + b.x, Y + b.y, '#fff', 8, 140); buzz(20);
       let sunk = 0; await film(rec, (f, i, old) => { view.f = f; if (old) f.forEach((q, j) => { if (q[2] === 1 && old[j][2] !== 1) { sunk++; st.burst(X, Y + K.HOLE[1], DUO[view.c[j]], 26, 260); } }); }, 1.1);
       const [q, e] = [rec.at(-1).at(-1), n.last]; st.note(sunk ? (sunk > 1 ? `${sunk} im Loch!` : 'Im Loch! +3') : e ? '+1' : 'Daneben', X + clamp(q[0], -90, 90), Y + clamp(q[1], 60, 900) - 40, sunk ? '#ffe14d' : '#fff', sunk ? 52 : 40); await wait(sunk ? 950 : 600);
       if (n.clear) { view = { ...view }; s = { ...n }; st.note(`${n.score[side]} : ${n.score[1 - side]}`, X, Y + 300, '#fff', 84); await wait(1100); } s = n; view = null;
@@ -238,7 +239,7 @@ export function flappy(el, { side = 0 } = {}) {
     // Der Bot rechnet sich für jeden Ring einen Flugplan aus – bis er genug Ringe hat.
     const pilot = () => { if (foe.n >= link.goal) return; if (!plan || plan.n !== foe.n) { const { x, y, v, n } = foe; plan = { n: foe.n, list: J.plan({ x, y, v, n }, hoop(foe.n)) || [] }; step = 0; } if (plan.list.includes(step)) flap(foe); step++; };
     const ball = (ctx, b, t) => {
-      const x = sx(b.x), y = b.y, r = J.R + 1, w = b.wing; ctx.save(); ctx.translate(x, y); const wing = d => { ctx.save(); ctx.translate(d * 11, -8); ctx.rotate(d * (-.5 + w * 1.15 + Math.sin(t * 9) * .12)); ctx.scale(d, 1); ctx.beginPath(); ctx.moveTo(0, 5); ctx.quadraticCurveTo(4, -15, 23, -14); ctx.quadraticCurveTo(26, -7, 20, -4); ctx.quadraticCurveTo(22, 1, 15, 3); ctx.quadraticCurveTo(12, 9, 0, 5); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 3.5; ctx.stroke(); ctx.restore(); };
+      const x = sx(b.x), y = b.y + (b.off || 0), r = J.R + 1, w = b.wing; ctx.save(); ctx.translate(x, y); const wing = d => { ctx.save(); ctx.translate(d * 11, -8); ctx.rotate(d * (-.5 + w * 1.15 + Math.sin(t * 9) * .12)); ctx.scale(d, 1); ctx.beginPath(); ctx.moveTo(0, 5); ctx.quadraticCurveTo(4, -15, 23, -14); ctx.quadraticCurveTo(26, -7, 20, -4); ctx.quadraticCurveTo(22, 1, 15, 3); ctx.quadraticCurveTo(12, 9, 0, 5); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 3.5; ctx.stroke(); ctx.restore(); };
       wing(1); ctx.save(); ctx.rotate(b.x * .02); dot(ctx, 0, 0, r, '#ff8a2a', INK, 4); ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.clip(); ctx.strokeStyle = INK; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.stroke(); dot(ctx, -r * 1.25, 0, r * .85, null, INK, 2.6); dot(ctx, r * 1.25, 0, r * .85, null, INK, 2.6); ctx.restore(); ctx.restore(); wing(-1); dot(ctx, 0, -r - 21, 6, DUO[b.c], INK, 3); ctx.restore();
     };
     st = stage(el, 300, J.H, (ctx, t, dt, B) => {
@@ -246,9 +247,9 @@ export function flappy(el, { side = 0 } = {}) {
       while (acc >= J.DT && live && !over) {
         acc -= J.DT;
         if (!foe.out) { if (link.bot) pilot(); const e = J.step(foe, hoop(foe.n)); if (e === 'pass') { bend['f' + (foe.n - 1)] = 1; if (link.bot) link.botScore(foe.n); } if (link.bot && e === 'fail') { crash(foe); link.fell(foe.n); if (!live) break; } else if (e === 'fail') { foe.v = 0; foe.y = clamp(foe.y, 40, J.H - 40); if (foe.x > hoop(foe.n).x + hoop(foe.n).w) foe.n++; } if (!link.bot) foe.x = lerp(foe.x, me.x, .02); }
-        const e = J.step(me, hoop(me.n)); if (e === 'pass') { const h = hoop(me.n - 1); bend[me.n - 1] = 1; st.burst(sx(h.x), h.y, '#fff', 12, 150); st.note('+1', sx(h.x), h.y - 46, '#fff', 26); navigator.vibrate?.(12); } if (e === 'fail') { over = true; crash(me); }
+        const e = J.step(me, hoop(me.n)); if (e === 'pass') { const h = hoop(me.n - 1); bend[me.n - 1] = 1; st.burst(sx(h.x), h.y, '#fff', 12, 150); st.note('+1', sx(h.x), h.y - 46, '#fff', 26); buzz(18); } if (e === 'fail') { over = true; crash(me); }
       }
-      for (const b of [me, foe]) b.wing = Math.max(0, b.wing - dt * 4.5); for (const k in bend) bend[k] = Math.max(0, bend[k] - dt * 3);
+      foe.off = (foe.off || 0) * Math.exp(-dt * 9); for (const b of [me, foe]) b.wing = Math.max(0, b.wing - dt * 4.5); for (const k in bend) bend[k] = Math.max(0, bend[k] - dt * 3);
       fill(ctx, B, '#ffbe2e'); for (let i = 0; i < 9; i++) { const L = B.w + 200, x = B.x0 + (((i * 173 - me.x * (.12 + i % 3 * .08)) % L) + L) % L - 100, y = 40 + (i * 67) % 350; for (const [a, b, r] of [[0, 0, 18], [22, -8, 23], [46, 0, 17]]) dot(ctx, x + a, y + b, r, '#ffd267'); }
       ctx.fillStyle = INK; ctx.fillRect(B.x0, J.H - 6, B.w, 6 + B.y1 - J.H); ctx.fillStyle = '#a56a12'; ctx.fillRect(B.x0, J.H, B.w, B.y1 - J.H + 1);
       const first = Math.max(0, me.n - 3), list = []; for (let i = first; sx(hoop(i).x) < B.x1 + 80; i++) list.push(i);
@@ -258,7 +259,7 @@ export function flappy(el, { side = 0 } = {}) {
       if (me.n !== told && !over && t - sent > .5) { told = me.n; sent = t; score(me.n); } if (over && live) { live = false; done(me.n); }
     }, { wide: 2.6 });
     finish = won => { if (won && !foe.out && live) crash(foe); live = false; };
-    link.hear?.(x => { const f = x?.f; if (!Array.isArray(f) || f.length !== 3 || !f.every(Number.isFinite) || f[0] <= heard || foe.out) return; heard = f[0]; foe.y = clamp(f[1], J.R, J.H - J.R); foe.n = Math.max(foe.n, clamp(Math.floor(f[2]), 0, me.n + 1)); flap(foe); });
+    link.hear?.(x => { const f = x?.f; if (!Array.isArray(f) || f.length !== 3 || !f.every(Number.isFinite) || f[0] <= heard || foe.out) return; heard = f[0]; const y = clamp(f[1], J.R, J.H - J.R); foe.off = (foe.off || 0) + foe.y - y; foe.y = y; foe.n = Math.max(foe.n, clamp(Math.floor(f[2]), 0, me.n + 1)); flap(foe); });
     tap = () => { if (!live || over) return; wait0 = 0; flap(me); link.tell?.({ f: [++taps, Math.round(me.y), me.n] }); }; touch(st, { down: tap }); addEventListener('keydown', key);
   } };
 }

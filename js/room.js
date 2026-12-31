@@ -6,9 +6,10 @@ import { net } from './net.js';
 import { RULES } from './rules/index.js';
 import { hash } from './rules/util.js';
 import { goodFace } from './profile.js';
+import { Peer } from './peer.js';
 import { cupEnd, cupGame, cupGames, goodCup, newCup } from './cup.js';
 
-export const PROTO = 4; // Erhöhen, sobald sich Regeln oder Züge ändern. Verschiedene Nummern spielen nicht zusammen.
+export const PROTO = 5; // Erhöhen, sobald sich Regeln oder Züge ändern. Verschiedene Nummern spielen nicht zusammen.
 export const CHAT_MAX = 140;
 const KEEP = 12;
 const goodChat = c => c === undefined || (Array.isArray(c) && c.length <= KEEP && c.every(m => m && Number.isInteger(m.n) && typeof m.t === 'string' && m.t.length <= CHAT_MAX));
@@ -26,9 +27,9 @@ export function newCode() {
   return s;
 }
 export const cleanCode = s => [...String(s).toUpperCase()].filter(c => ALPHABET.includes(c)).join('').slice(0, CODE_LENGTH);
-const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
 
-async function secrets(code) {
+export async function secrets(code) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveBits']);
   const bits = new Uint8Array(await crypto.subtle.deriveBits(
     { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('spielrunde-1'), iterations: 150000 }, base, 384));
@@ -83,8 +84,10 @@ export class Room {
     // Gäste melden sich erst, wenn sie den Gastgeber gefunden haben.
     if (!this.role || this.theirs) { await this.push(); this.sendFace(); }
     this.beat = setInterval(() => this.pulse(), BEAT);
+    this.peer = new Peer({ first: !this.role, signal: s => this.sendLive({ pid: this.mine.pid, sig: s }), data: m => { if (!this.closed && m.r && typeof m.r.pid === 'string') this.take(m.r, m.k === 'l' ? 'p' : 's'); } });
     this.pulse();
   }
+  async sendLive(o) { const p = await this.seal(o); if (!this.closed) this.net.publish(this.at.live, p); }
 
   async seal(obj) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -101,6 +104,7 @@ export class Room {
   async push() {
     if (this.closed || !this.key || this.error) return;
     const seq = this.mine.seq;
+    this.peer?.send({ k: 's', r: this.mine }); // direkt und zusätzlich über den Vermittler
     const sealed = await this.seal(this.mine);
     if (!this.closed && seq === this.mine.seq) this.net.publish(this.at.state, sealed, true);
   }
@@ -114,9 +118,14 @@ export class Room {
   // Kurze Meldung ohne Speicherung, z. B. ein Sprung im Wettlauf
   async tell(x) {
     if (!this.key || this.closed || this.error) return;
-    const p = await this.seal({ pid: this.mine.pid, x });
-    if (!this.closed) this.net.publish(this.at.live, p);
+    // n: Reihenfolge, c: Uhr des Senders. Damit fallen verspätete Kopien weg und die Bewegung lässt sich glätten.
+    const o = { pid: this.mine.pid, x, n: this.outN = Math.max(Date.now(), (this.outN || 0) + 1), c: Math.round(performance.now() * 10) / 10 };
+    if (this.peer?.open && this.peer.send({ k: 'l', r: o })) return;
+    await this.sendLive(o);
   }
+  // Laufzeit hin und zurück in ms
+  get rtt() { return this.peer?.open ? this.peer.rtt : this.far || 120; }
+  get direct() { return !!this.peer?.open; }
   // Meinem Handy fehlt der neueste Stand des anderen: noch einmal schicken lassen
   async need() {
     const p = await this.seal({ pid: this.mine.pid, need: true });
@@ -125,8 +134,9 @@ export class Room {
   get face() { return this.faces[this.theirs?.pid] || ''; }
   async pulse(bye = false, left = false) {
     if (!this.key || this.error || (this.role && !this.theirs)) return;
-    const p = await this.seal({ pid: this.mine.pid, bye, left, t: Date.now(), s: this.mine.seq });
+    const p = await this.seal({ pid: this.mine.pid, bye, left, t: Date.now(), s: this.mine.seq, q: Math.round(performance.now()) });
     if (!this.closed) this.net.publish(this.at.live, p);
+    if (!bye && this.opponentHere) this.peer?.tick();
     this.onChange(this);
   }
 
@@ -135,7 +145,10 @@ export class Room {
     let r;
     try { r = await this.unseal(payload); } catch { return; }
     if (this.closed || !r || typeof r.pid !== 'string') return;
-    const kind = topic.split('/')[2][0], live = kind === 'p';
+    this.take(r, topic.split('/')[2][0]);
+  }
+  take(r, kind) {
+    const live = kind === 'p';
     if (kind === 'f') {
       if (Object.keys(this.cards).length > 7 || Object.keys(this.faces).length > 7) return;
       if (goodFace(r.face)) this.faces[r.pid] = r.face;
@@ -144,7 +157,10 @@ export class Room {
     }
     if (live) {
       if (r.pid !== this.theirs?.pid) return;
-      if (r.x) return this.onTell?.(r.x);
+      if (r.sig) return this.peer?.take(r.sig);
+      if (r.x) { if (!(r.n > (this.inN || 0))) return; this.inN = r.n; return this.onTell?.(r.x, Number.isFinite(r.c) ? r.c : performance.now()); }
+      if (r.a) { const ms = performance.now() - r.a; if (ms >= 0 && ms < 8000) this.far = this.far ? this.far * .6 + ms * .4 : ms; return; }
+      if (r.q && !r.bye && r.q !== this.askedQ) { this.askedQ = r.q; this.sendLive({ pid: this.mine.pid, a: r.q }); }
       if (r.need) this.push();
       else if (!r.bye && r.s > this.theirs.seq) setTimeout(() => { if (!this.closed && r.s > this.theirs.seq) this.need(); }, 700);
       const was = this.opponentHere;
@@ -153,6 +169,7 @@ export class Room {
       if (!was && this.opponentHere) { this.push(); this.pulse(); }
       return this.onChange(this);
     }
+    if (this.role && r.group && r.v === PROTO) { this.error = 'group'; return this.onChange(this); } // Runde zu dritt oder viert, siehe group.js
     if (!this.valid(r)) return;
     if (this.role) {
       if (r.guest && r.guest !== this.mine.pid) { this.error = 'full'; this.net.forget(this.at.state); return this.onChange(this); }
@@ -184,7 +201,7 @@ export class Room {
   replay(game, moves, round) {
     const g = RULES[game];
     if (g.race) return moves.length ? null : {};
-    if (this.cache?.round !== round) this.cache = { round, moves: [], states: [g.init(this.seed(round))] };
+    if (this.cache?.round !== round) this.cache = { round, moves: [], states: [this.mine.group ? g.init(this.seed(round), this.mine.group) : g.init(this.seed(round))] };
     const c = this.cache;
     let n = 0;
     while (n < moves.length && n < c.moves.length && moves[n] === c.moves[n]) n++;
@@ -317,7 +334,7 @@ export class Room {
       if (erase) for (const t of [this.at.state, this.at.face]) this.net.publish(t, EMPTY, true);
     }
     this.closed = true;
-    clearInterval(this.beat);
+    clearInterval(this.beat); this.peer?.drop();
     if (this.at) for (const t of [this.at.state, this.at.face]) this.net.forget(t);
     for (const s of this.subsList || []) this.net.unsubscribe(s);
   }
@@ -326,7 +343,7 @@ export class Room {
 // Gleiche Schnittstelle wie Room, aber der Gegner ist der Bot auf diesem Handy.
 export const LEVELS = ['Einfach', 'Mittel', 'Schwer'];
 let worker = null, jobs = new Map(), jobId = 0;
-async function ask(game, state, level) {
+export async function ask(game, state, level) {
   const inline = async () => (await import('./rules/index.js')).RULES[game].bot(state, level, Math.random);
   if (typeof Worker === 'undefined') return inline();
   try {

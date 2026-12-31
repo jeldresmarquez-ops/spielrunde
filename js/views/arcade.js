@@ -1,14 +1,14 @@
 // Air Hockey, Snake-Duell
-import { C, clamp, dot, ease, frame, label, lerp, play as film, poly, rect, scene, SIDE, stage, touch, tween, wait } from './kit.js';
+import { C, clamp, dot, ease, frame, glide, label, lerp, play as film, poly, rect, scene, SIDE, stage, tenth, touch, tween, wait } from './kit.js';
 import { before, DEPTH, GOAL, HALF, MALLET, PUCK, track } from '../rules/hockey.js';
 import { snake as S } from '../rules/races.js';
 
 export function hockey(el, { side, play, link }) {
   // Bildschirm: Mitte 0/0, meine Hälfte unten (y > 0). mode: mine = ich rechne den Puck, away = er ist beim Gegner
-  let s = null, on = false, mode = '', puck = null, me = { x: 0, y: 118, vx: 0, vy: 0 }, want = [0, 118], foe = { x: 0, y: -118 }, foeTo = [0, -118], path = [], at = 0, live = null, told = 0, trail = [], shake = 0, stop = false, held = false;
+  let s = null, on = false, mode = '', puck = null, me = { x: 0, y: 118, vx: 0, vy: 0 }, want = [0, 118], foe = { x: 0, y: -118 }, foeTo = [0, -118], path = [], at = 0, live = null, told = 0, trail = [], shake = 0, stop = false, held = false, mix = 0; const foeAt = glide(), puckAt = glide();
   const lim = 100 - MALLET;
   const send = () => { const m = [clamp(Math.round(puck.x), -89, 89), clamp(Math.round(puck.vx), -900, 900), clamp(Math.round(-puck.vy), 60, 900)]; on = false; leaveTo({ x: m[0], vx: m[1], vy: m[2] }); play(m.join()); };
-  const leaveTo = p => { path = track(p, HALF).frames.map(([a, b]) => [-a, -b]); at = 0; live = null; mode = 'away'; };
+  const leaveTo = p => { path = track(p, HALF).frames.map(([a, b]) => [-a, -b]); at = 0; live = null; mix = 0; puckAt.clear(); mode = 'away'; };
   const step = d => {
     puck.x += puck.vx * d; puck.y += puck.vy * d; const w = 100 - PUCK, f = 1 - .22 * d; puck.vx *= f; puck.vy *= f;
     if (puck.x < -w) { puck.x = -w; puck.vx = Math.abs(puck.vx) * .92; } else if (puck.x > w) { puck.x = w; puck.vx = -Math.abs(puck.vx) * .92; }
@@ -28,10 +28,13 @@ export function hockey(el, { side, play, link }) {
     const d = Math.min(dt, .034), ox = me.x, oy = me.y, l = Math.hypot(want[0] - ox, want[1] - oy), q = l ? Math.min(1, 1300 * d / l) : 0; me.x += (want[0] - ox) * q; me.y += (want[1] - oy) * q;
     if (d > 0) { me.vx = lerp(me.vx, (me.x - ox) / d, .6); me.vy = lerp(me.vy, (me.y - oy) / d, .6); }
     if (on && mode === 'mine') for (let i = 0; i < 8 && on; i++) step(d / 8);
-    if (mode === 'away') { if (live) { puck ||= { x: 0, y: -60 }; puck.x = lerp(puck.x, live[0], Math.min(1, d * 16)); puck.y = lerp(puck.y, live[1], Math.min(1, d * 16)); } else if (path.length) { at = Math.min(path.length - 1, at + d * 60); const p = path[Math.floor(at)]; puck = { x: p[0], y: link.bot ? p[1] : Math.max(p[1], -124) }; } }
+    if (mode === 'away') { // erst die eigene Berechnung, dann weich hinüber zu dem, was beim Gegner wirklich passiert
+      at = Math.min(Math.max(0, path.length - 1), at + d * 60 * (link.bot ? 1 : 380 / (380 + link.rtt()))); const i = Math.floor(at), a = path[i], b = path[i + 1] || a, q = live && puckAt.at();
+      if (a) puck = { x: lerp(a[0], b[0], at - i), y: lerp(a[1], b[1], at - i) }; else puck ||= { x: 0, y: -60 }; if (a && !link.bot) puck.y = Math.max(puck.y, -124);
+      if (q) { mix = Math.min(1, mix + d * 7); puck = { x: lerp(puck.x, q[0], a ? mix : 1), y: lerp(puck.y, q[1], a ? mix : 1) }; } }
     if (link.bot && mode !== 'strike') foeTo = [clamp((puck?.x || 0) * .6, -60, 60), -122];
-    foe.x = lerp(foe.x, foeTo[0], Math.min(1, d * 13)); foe.y = lerp(foe.y, foeTo[1], Math.min(1, d * 13));
-    if (!link.bot && t - told > (on || mode === 'mine' ? .12 : .3) && !stop) { told = t; link.tell({ h: [Math.round(me.x), Math.round(me.y), ...(on && puck ? [Math.round(puck.x), Math.round(puck.y)] : [])] }); }
+    if (!link.bot) foeTo = foeAt.at() || foeTo; const quick = Math.min(1, d * (link.bot ? 13 : 40)); foe.x = lerp(foe.x, foeTo[0], quick); foe.y = lerp(foe.y, foeTo[1], quick);
+    if (!link.bot && t - told > link.gap() && !stop) { told = t; link.tell({ h: [me.x, me.y, ...(on && puck ? [puck.x, puck.y] : [])].map(tenth) }); }
     scene(ctx, B, '#123c5e'); ctx.save(); shake = Math.max(0, shake - d * 4); ctx.translate(st.w / 2 + Math.sin(t * 90) * shake * 2, st.h / 2);
     rect(ctx, -106, -156, 212, 312, 18, '#0b1220', C.line, 3); rect(ctx, -100, -150, 200, 300, 13, '#111d33');
     ctx.fillStyle = '#ffffff12'; for (let x = -90; x <= 90; x += 20) for (let y = -140; y <= 140; y += 20) ctx.fillRect(x - .7, y - .7, 1.4, 1.4);
@@ -45,12 +48,12 @@ export function hockey(el, { side, play, link }) {
   });
   const track2 = (x, y) => { want = [clamp(x - st.w / 2, -lim, lim), clamp(y - st.h / 2 - 8, MALLET - 6, HALF - MALLET)]; };
   touch(st, { down: (x, y) => { held = true; track2(x, y); }, move: (x, y) => { held = true; track2(x, y); } });
-  link.hear(x => { const h = x?.h; if (!Array.isArray(h) || (h.length !== 2 && h.length !== 4) || !h.every(Number.isFinite)) return; const c = v => clamp(-v, -150, 150); foeTo = [clamp(-h[0], -lim, lim), clamp(-h[1], -HALF, 0)]; if (h.length === 4 && mode === 'away') live = [clamp(-h[2], -89, 89), c(h[3])]; });
+  link.hear((x, clock) => { const h = x?.h; if (!Array.isArray(h) || (h.length !== 2 && h.length !== 4) || !h.every(Number.isFinite)) return; const c = v => clamp(-v, -150, 150); foeAt.push(clock, [clamp(-h[0], -lim, lim), clamp(-h[1], -HALF, 0)]); if (h.length === 4 && mode === 'away') { live = true; puckAt.push(clock, [clamp(-h[2], -89, 89), c(h[3])]); } });
   return { show: n => { s = n; }, destroy: () => { stop = true; st.stop(); },
     turn(n, a) {
       s = n; if (a && on) return; on = a;
       if (a) { mode = 'mine'; live = null; puck = n.puck ? { x: -n.puck.x, y: 1, vx: -n.puck.vx, vy: n.puck.vy } : { x: 0, y: 62, vx: 0, vy: 0 }; if (!n.puck) { held = false; trail = []; } }
-      else if (n.turn !== side && !n.puck) { mode = 'away'; path = []; live = null; puck = { x: 0, y: -62 }; trail = []; }
+      else if (n.turn !== side && !n.puck) { mode = 'away'; path = []; live = null; mix = 0; puckAt.clear(); puck = { x: 0, y: -62 }; trail = []; }
       else if (n.turn !== side && mode !== 'away' && n.puck) leaveTo(n.puck); // App neu geöffnet
     },
     async move(p, m, n, mine) {
@@ -66,7 +69,7 @@ export function hockey(el, { side, play, link }) {
         if (stop) return; mode = 'strike'; const from = puck || { x: 0, y: -62 }; const wait0 = path.length ? 60 : 420; foeTo = [back[0][0], back[0][1] - 26]; await tween(wait0, q => { puck = { x: lerp(from.x, back[0][0], q), y: lerp(from.y, back[0][1], q) }; });
         foeTo = [back[0][0], back[0][1] - 6]; st.burst(X(puck.x), Y(puck.y), SIDE[1 - side], 6, 70); const t0 = performance.now();
         for (;;) { const i = Math.floor((performance.now() - t0) * .06); if (i >= back.length || stop) break; puck = { x: back[i][0], y: back[i][1] }; if (i > 8) foeTo = [back[0][0] * .6, -122]; await frame(); }
-      } else { mode = 'strike'; const a = puck || { x: 0, y: -60 }, b = [-n.puck.x, 0]; await tween(clamp(Math.abs(a.y) * 1.6, 40, 160), q => { puck = { x: lerp(a.x, b[0], q), y: lerp(a.y, b[1], q) }; }, ease.line); }
+      } else { mode = 'strike'; const a = puck || { x: 0, y: -60 }, b = [-n.puck.x, 0]; await tween(clamp(Math.abs(a.y) / Math.max(120, Math.abs(n.puck.vy)) * 1000, 20, 260), q => { puck = { x: lerp(a.x, b[0], q), y: lerp(a.y, b[1], q) }; }, ease.line); }
       s = n;
     } };
 }
@@ -77,11 +80,11 @@ export function snake(el, { side }) {
   return { stop: () => { live = false; st?.stop(); removeEventListener('keydown', key); }, end: won => finish?.(won), run(seed, score, done, link = {}) {
     const make = (c, next) => { const body = S.start(); return { c, body, dir: [0, -1], grow: 0, n: 0, next, food: next(body), out: 0, pop: 0 }; };
     const me = make(SIDE[side], S.apples(seed)), foe = make(SIDE[1 - side], S.apples(seed)), turns = [], Q = 22, X0 = 15, Y0 = 138;
-    let time = 0, gap = 0, over = false, seenFoe = 0, sent = 0, shown = -1, toldAt = 0, hint = 0;
+    let time = 0, gap = 0, over = false, seenFoe = 0, sent = 0, shown = -1, toldAt = 0, sentAt = 0, hint = 0;
     const hits = (o, x, y) => x < 0 || y < 0 || x >= S.W || y >= S.H || o.body.some((p, i) => i < o.body.length - (o.grow ? 0 : 1) && p.x === x && p.y === y);
     const step = o => {
       const x = o.body[0].x + o.dir[0], y = o.body[0].y + o.dir[1]; if (hits(o, x, y)) { o.out = 1; return false; }
-      o.body.unshift({ x, y }); if (o.grow) o.grow--; else o.body.pop();
+      o.body.unshift({ x, y }); o.at = performance.now(); o.tail = null; if (o.grow) o.grow--; else o.tail = o.body.pop();
       if (x === o.food.x && y === o.food.y) { o.n++; o.grow++; o.food = o.next(o.body); return true; } return false;
     };
     // Der Bot sucht den kürzesten Weg zum Apfel und achtet auf genug Platz – bis er genug Äpfel hat.
@@ -95,7 +98,9 @@ export function snake(el, { side }) {
       rect(ctx, x0 - 3, y0 - 3, S.W * q + 6, S.H * q + 6, q * .4, '#0b0e18', o === me ? C.accent : '#ff6f91', o === me ? 3 : 2);
       if (q > 10) { ctx.fillStyle = '#ffffff10'; for (let i = 0; i < S.W * S.H; i++) ctx.fillRect(x0 + (i % S.W + .5) * q - 1, y0 + (Math.floor(i / S.W) + .5) * q - 1, 2, 2); }
       const f = o.food; if (f) { const r = q * (.36 + Math.sin(t * 6) * .04); dot(ctx, x0 + (f.x + .5) * q, y0 + (f.y + .5) * q, r * 1.7, '#ff4b3f2e'); dot(ctx, x0 + (f.x + .5) * q, y0 + (f.y + .5) * q, r, '#ff4b3f'); if (q > 10) { ctx.strokeStyle = '#8fd08a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0 + (f.x + .5) * q, y0 + (f.y + .15) * q); ctx.lineTo(x0 + (f.x + .7) * q, y0 + f.y * q - 1); ctx.stroke(); } }
-      ctx.globalAlpha = o.out ? .35 : 1; const p = o.body.map(b => [x0 + (b.x + .5) * q, y0 + (b.y + .5) * q]); if (!p.length) { ctx.globalAlpha = 1; return; }
+      ctx.globalAlpha = o.out ? .35 : 1; // Kopf und Schwanz gleiten von Feld zu Feld
+      const k = o.out ? 1 : Math.min(1, (performance.now() - (o.at || 0)) / S.pace(time)), at = b => [x0 + (b.x + .5) * q, y0 + (b.y + .5) * q], mid = (a, b) => at({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }), near = (a, b) => a && b && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
+      const p = o.body.map(at), end = o.body.at(-1); if (near(o.body[1], o.body[0])) p[0] = mid(o.body[1], o.body[0]); if (near(o.tail, end)) p.push(mid(o.tail, end)); if (!p.length) { ctx.globalAlpha = 1; return; }
       ctx.lineCap = ctx.lineJoin = 'round'; for (const [w, c] of [[q * .86, `${o.c}44`], [q * .68, o.c]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); p.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); if (p.length === 1) ctx.lineTo(p[0][0] + .1, p[0][1]); ctx.stroke(); }
       const [a, b] = p[0]; dot(ctx, a, b, q * .42, o.c); if (q > 10) for (const k of [-1, 1]) { const u = a + o.dir[0] * 3 + o.dir[1] * k * 5, v = b + o.dir[1] * 3 + o.dir[0] * k * 5; dot(ctx, u, v, 3.6, '#fff'); dot(ctx, u + o.dir[0], v + o.dir[1], 1.8, C.ink); } ctx.globalAlpha = 1;
     };
@@ -109,7 +114,7 @@ export function snake(el, { side }) {
           if (step(me)) { foe.grow++; st.burst(X0 + (me.body[0].x + .5) * Q, Y0 + (me.body[0].y + .5) * Q, '#ff6a4d', 14, 130); st.note('Gegner wächst!', 180, Y0 + 40, C.accent, 20); }
           if (me.out) { over = true; crash(me); }
         }
-        if (!link.bot) { const f = link.foe(); if (f > seenFoe) { me.grow += f - seenFoe; seenFoe = f; st.note('Du wächst!', 180, Y0 + 40, '#ff9db3', 22); } foe.n = seenFoe; if (t - toldAt > .22) { toldAt = t; link.tell({ s: me.body.map(p => p.y * 15 + p.x), a: me.food.y * 15 + me.food.x }); } }
+        if (!link.bot) { const f = link.foe(); if (f > seenFoe) { me.grow += f - seenFoe; seenFoe = f; st.note('Du wächst!', 180, Y0 + 40, '#ff9db3', 22); } foe.n = seenFoe; if (me.at !== toldAt && t - sentAt > (link.gap() > .05 ? .14 : 0)) { toldAt = me.at; sentAt = t; link.tell({ s: me.body.map(p => p.y * 15 + p.x), a: me.food.y * 15 + me.food.x }); } }
         if (me.n !== shown && t - sent > .55) { sent = t; shown = me.n; score(me.n); }
       }
       scene(ctx, B, '#173a2c'); worm(ctx, foe, 15, 8, 7, t); worm(ctx, me, X0, Y0, Q, t);
@@ -119,7 +124,7 @@ export function snake(el, { side }) {
       if (over && live) { live = false; done(me.n); }
     }, { tall: 1.05 });
     finish = won => { if (won && !foe.out && live) { foe.out = 1; crash(foe); } live = false; };
-    link.hear?.(x => { const ok = v => Number.isInteger(v) && v >= 0 && v < 255; if (!Array.isArray(x?.s) || x.s.length > 255 || !x.s.every(ok) || !ok(x.a)) return; const p = v => ({ x: v % 15, y: Math.floor(v / 15) }); foe.body = x.s.map(p); foe.food = p(x.a); });
+    link.hear?.(x => { const ok = v => Number.isInteger(v) && v >= 0 && v < 255; if (!Array.isArray(x?.s) || x.s.length > 255 || !x.s.every(ok) || !ok(x.a)) return; const p = v => ({ x: v % 15, y: Math.floor(v / 15) }); const old = foe.body.at(-1), n = foe.body.length; foe.body = x.s.map(p); foe.tail = foe.body.length === n ? old : null; foe.at = performance.now(); foe.food = p(x.a); });
     const turn = d => { if (turns.length < 3) turns.push(d); }; let a = null;
     touch(st, { down: (x, y) => { a = [x, y]; }, up: () => { a = null; }, move: (x, y, held) => { if (!held || !a) return; const u = x - a[0], v = y - a[1]; if (Math.max(Math.abs(u), Math.abs(v)) < 16) return; turn(Math.abs(u) > Math.abs(v) ? [Math.sign(u), 0] : [0, Math.sign(v)]); a = [x, y]; } });
     key = e => { const d = DIRS[e.key]; if (d && !e.target.closest?.('input')) { e.preventDefault(); if (!e.repeat) turn(d); } }; addEventListener('keydown', key);

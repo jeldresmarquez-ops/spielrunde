@@ -116,7 +116,7 @@ export function checkers(el, { side, play }) {
 }
 
 const HUES = ['#e2483a', '#eeb018', '#2fa562', '#2f7fdc'], EDGE = ['#8f2417', '#96690a', '#17633a', '#174c8c'], WORD = ['Rot', 'Gelb', 'Grün', 'Blau'];
-export function cards(el, { side, play }) {
+export function cards(el, { side, play, n: all = 2, names = [] }) {
   let s = null, on = false, wild = -1, fly = null, spin = 0;
   const W = 54, H = 80;
   const quad = (ctx, x, y, r) => HUES.forEach((c, i) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, i * Math.PI / 2, (i + 1) * Math.PI / 2); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); });
@@ -131,15 +131,22 @@ export function cards(el, { side, play }) {
     else label(ctx, v === 11 ? '+2' : v, 0, 1, v === 11 ? 27 : 36, '#fff', true);
     ctx.restore();
   };
-  const mid = () => (st.h - 40) * .4, hand = () => {
+  // Plätze der anderen in Spielreihenfolge oben nebeneinander
+  const others = Array.from({ length: all - 1 }, (_, i) => (side + 1 + i) % all), room = 360 / (all - 1), seat = p => { const i = others.indexOf(p); return i < 0 ? [180, st.h - 60] : [room * (i + .5), all > 2 ? 40 : 34]; };
+  const mid = () => (st.h - 40) * (all > 2 ? .45 : .4), hand = () => {
     const list = s.hands[side].map((c, i) => ({ c, i })).sort((a, b) => a.c - b.c), per = list.length > 24 ? 12 : 8, rows = Math.ceil(list.length / per) || 1;
     return list.map((o, j) => { const r = Math.floor(j / per), n = r === rows - 1 ? list.length - r * per : per, q = Math.min(48, 298 / Math.max(1, n - 1)); return { ...o, x: 180 + (j % per - (n - 1) / 2) * q, y: st.h - 50 - (rows - 1 - r) * 50 }; });
   };
   const DECK = () => [112, mid()], PILE = () => [226, mid()], KEEP = () => [110, mid() + 62, 140, 42], box = i => [180 + (i % 2 ? 4 : -84), mid() - 84 + (i > 1 ? 88 : 0), 80, 80];
   const st = stage(el, 360, 500, (ctx, t, dt, B) => {
-    scene(ctx, B, '#3b1f5c'); if (!s) return; spin += dt; const [dx, dy] = DECK(), [px, py] = PILE(), foe = s.hands[1 - side], can = on ? playable(s) : [], pulse = .5 + .5 * Math.sin(t * 5);
-    const over = foe.length && s.hands[side].length ? 0 : 1, q = Math.min(26, 290 / Math.max(1, foe.length - 1));
-    foe.forEach((c, i) => { const u = i - (foe.length - 1) / 2; card(ctx, 180 + u * q, 34 + Math.abs(u) * Math.abs(u) * .25, over ? c : -1, .72, u * .02); });
+    scene(ctx, B, '#3b1f5c'); if (!s) return; spin += dt; const [dx, dy] = DECK(), [px, py] = PILE(), can = on ? playable(s) : [], pulse = .5 + .5 * Math.sin(t * 5);
+    const over = s.hands.some(h => !h.length);
+    for (const p of others) {
+      const foe = s.hands[p], [cx, cy] = seat(p), two = all === 2, q = Math.min(two ? 26 : 12, (room - (two ? 70 : 44)) / Math.max(1, foe.length - 1));
+      if (!two && s.turn === p && !over) { ctx.globalAlpha = .35 + pulse * .3; rect(ctx, cx - room / 2 + 5, cy - 36, room - 10, 100, 14, '#ffffff22', C.accent, 2.5); ctx.globalAlpha = 1; }
+      foe.forEach((c, i) => { const u = i - (foe.length - 1) / 2; card(ctx, cx + u * q, cy + (two ? Math.abs(u) * Math.abs(u) * .25 : 0), over ? c : -1, two ? .72 : .58, u * .02); });
+      if (!two) { label(ctx, foe.length, cx, cy + 1, 22, '#fff', true); label(ctx, [...(names[p] || '')].slice(0, 11).join(''), cx, cy + 45, 14, s.turn === p ? C.accent : C.soft, true); }
+    }
     for (let i = 2; i >= 0; i--) if (s.deck.length > i) card(ctx, dx - i * 2, dy - i * 3, -1, 1.05);
     if (on && !can.length) { ctx.globalAlpha = pulse; rect(ctx, dx - 33, dy - 48, 66, 90, 12, null, C.accent, 4); ctx.globalAlpha = 1; label(ctx, 'Zieh eine Karte', dx, dy + 62, 16, C.accent, true); }
     const g = ctx.createRadialGradient(px, py, 20, px, py, 82); g.addColorStop(0, HUES[s.want]); g.addColorStop(1, HUES[s.want] + '00'); ctx.globalAlpha = .55 + pulse * .2; ctx.fillStyle = g; ctx.fillRect(px - 82, py - 82, 164, 164); ctx.globalAlpha = 1;
@@ -161,15 +168,15 @@ export function cards(el, { side, play }) {
   } });
   return { show: n => { s = n; }, destroy: st.stop, turn: (n, a) => { s = n; on = a; wild = -1; },
     async move(p, m, n, mine) {
-      s = p; const top = [180, 34], low = [180, st.h - 60];
+      s = p; const top = seat(p.turn), next = (p.turn + 1) % all, take = seat(next), low = [180, st.h - 60];
       if (m === 'd') { if (n.took) { fly = { a: DECK(), b: mine ? low : top, c: -1, k: 0 }; await tween(330, k => { fly.k = k; }); fly = null; } s = n; await wait(mine ? 160 : 260); return; }
       if (m === 'n') { s = n; await wait(200); return; }
       const c = m % 100, from = mine ? hand().find(o => o.c === c) : null, t = p.turn, hands = p.hands.map(h => [...h]); hands[t].splice(hands[t].lastIndexOf(c), 1); s = { ...p, hands };
       fly = { a: from ? [from.x, from.y] : top, b: PILE(), c, k: 0, z: mine ? 1 : .72 }; await tween(380, k => { fly.k = k; }); fly = null;
       s = { ...n, hands }; const [x, y] = PILE(); st.burst(x, y, HUES[n.want], 16, 150);
-      if (n.took) { st.note(`+${n.took} ${mine ? 'für den Gegner' : 'für dich'}`, 180, mid() - 74, mine ? C.yellow : '#ff9db3', 26); for (let i = 0; i < n.took; i++) { fly = { a: DECK(), b: mine ? top : low, c: -1, k: 0 }; await tween(170, k => { fly.k = k; }); } fly = null; }
+      if (n.took) { st.note(`+${n.took} für ${next === side ? 'dich' : all > 2 ? names[next] : 'den Gegner'}`, 180, mid() - 74, next === side ? '#ff9db3' : C.yellow, 26); for (let i = 0; i < n.took; i++) { fly = { a: DECK(), b: take, c: -1, k: 0 }; await tween(170, k => { fly.k = k; }); } fly = null; }
       else if (worth(c) === 10) st.note('Aussetzen!', 180, mid() - 74, '#fff', 28); else if (c === 52) st.note(WORD[n.want], 180, mid() - 74, HUES[n.want], 32);
-      if (n.hands[t].length === 1) st.note('Letzte Karte!', 180, mine ? st.h - 130 : 92, C.yellow, 28);
+      if (n.hands[t].length === 1) st.note('Letzte Karte!', mine ? 180 : top[0], mine ? st.h - 130 : 98, C.yellow, 28);
       s = n; await wait(n.took || worth(c) > 9 ? 650 : 260);
     } };
 }
