@@ -23,3 +23,4 @@
 - Vibration: nur über `buzz()` aus `js/haptic.js` (Schalter in den Einstellungen). Anleitung mit Hand: Texte und Punkte in `js/views/teach.js`; neue Spiele dort und bei den Suchwörtern (`ALSO` in `js/app.js`) eintragen.
 - Update-Mitteilungen (`js/push.js`, Empfang in `sw.js`): Nach jedem `git push` einer neuen Version `node scripts/melden.mjs` ausführen. Der geheime Schlüssel und die Adressen liegen in `~/.game-time/mitteilungen.json`; ohne diese Datei müssen alle ihre Mitteilungen neu einschalten.
 - Startseite: Gruppen in `KINDS` (`js/app.js`), „Weiterspielen“ aus `db.last`. Heller Modus: Klasse `hell` am `<html>`, Farben in `js/theme.js`; Spieltische behalten die dunkle Palette (`--d-…`).
+- Zu dritt oder viert online: `togetherSheet` (`js/app.js`) lädt mehrere Freunde auf einmal ein; eine Runde für vier kann der Gastgeber mit drei Spielern starten (`shrink` in `js/group.js`, nur wenn alle `flex` melden).

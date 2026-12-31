@@ -16,7 +16,7 @@ export class GroupRoom extends Room {
     return new GroupRoom({ code: newCode(), role: 0, theirs: null, mine: { v: PROTO, pid, name, game, group: size, seq: Date.now(), round: 1, moves: [], score: Array(size).fill(0), seats: [{ pid, name }], auto: [], on: false } }, opts);
   }
   static join(code, name, opts) {
-    return new GroupRoom({ code, role: -1, theirs: null, mine: { v: PROTO, pid: newId(), name, game: null, group: 0, seq: Date.now(), round: 1, moves: [], score: [], seats: [], auto: [], on: false } }, opts);
+    return new GroupRoom({ code, role: -1, theirs: null, mine: { v: PROTO, pid: newId(), name, game: null, group: 0, flex: true, seq: Date.now(), round: 1, moves: [], score: [], seats: [], auto: [], on: false } }, opts);
   }
   static solo(game, name, size, level, opts) {
     const r = GroupRoom.host(game, name, size, opts); r.bot = true; r.level = level; r.fill(); return r;
@@ -88,7 +88,7 @@ export class GroupRoom extends Room {
     for (const m of r.chat) if (m.n > (this.heardOf[r.pid] || 0)) { this.heardOf[r.pid] = m.n; this.talk = [...this.talk, { me: false, t: m.t, who: r.name }].slice(-60); this.onChat?.(m.t, r.name); }
   }
   valid(r) {
-    return GROUP.includes(r.game) && [3, 4].includes(r.group) && (!this.mine.game || (r.game === this.mine.game && r.group === this.mine.group)) && Array.isArray(r.moves) && Number.isInteger(r.round) && r.round > 0 && Number.isFinite(r.seq) && goodName(r.name)
+    return GROUP.includes(r.game) && [3, 4].includes(r.group) && (!this.mine.game || (r.game === this.mine.game && (r.group === this.mine.group || !this.mine.on))) && Array.isArray(r.moves) && Number.isInteger(r.round) && r.round > 0 && Number.isFinite(r.seq) && goodName(r.name)
       && Array.isArray(r.score) && r.score.length === r.group && r.score.every(Number.isFinite) && goodSeats(r.seats, r.group) && Array.isArray(r.auto) && r.auto.every(Number.isInteger) && typeof r.on === 'boolean'
       && (r.chat === undefined || (Array.isArray(r.chat) && r.chat.length < 20 && r.chat.every(m => m && Number.isInteger(m.n) && typeof m.t === 'string' && m.t.length < 150)));
   }
@@ -101,11 +101,11 @@ export class GroupRoom extends Room {
   }
   accept(r) {
     const a = this.mine, p = a.seats.findIndex(s => s.pid === r.pid);
-    if (p < 0) { if (a.on || !this.left) return this.push(); a.seats = [...a.seats, { pid: r.pid, name: r.name }]; this.seenAt[r.pid] = Date.now(); this.sendFace(); if (!this.left) this.begin(); this.bump(); return this.push(); }
+    if (p < 0) { if (a.on || !this.left) return this.push(); if (r.group && r.group !== a.group) return this.push(); a.seats = [...a.seats, { pid: r.pid, name: r.name, flex: r.flex === true }]; this.seenAt[r.pid] = Date.now(); this.sendFace(); if (!this.left) this.begin(); this.bump(); return this.push(); }
     if (this.grow(r)) this.push(); else if (r.round < a.round || r.moves.length < a.moves.length) return; else if (r.round === a.round && r.moves.some((m, i) => m !== a.moves[i])) this.push();
   }
   follow(r) {
-    const a = this.mine, first = !a.game; if (first) { a.game = r.game; a.group = r.group; }
+    const a = this.mine, first = !a.game; if (first) a.game = r.game; if (first || !a.on) a.group = r.group;
     const p = r.seats.findIndex(s => s.pid === a.pid);
     if (p < 0 && (r.on || r.seats.length >= r.group)) { this.error = 'full'; return; }
     Object.assign(a, { seats: r.seats, auto: r.auto, on: r.on, score: [...r.score] }); this.role = p;
@@ -116,6 +116,9 @@ export class GroupRoom extends Room {
     if (first) { this.bump(); this.push(); this.sendFace(); this.pulse(); }
   }
   begin() { this.mine.on = true; this.since = Date.now(); }
+  // Runde für vier, aber nur drei sind da: zu dritt starten. Handys mit älterer App (ohne flex) verstehen das nicht.
+  get canShrink() { const a = this.mine; return this.host && !a.on && a.group === 4 && a.seats.length === 3 && a.seats.every((s, p) => !p || s.flex); }
+  shrink() { if (!this.canShrink) return; Object.assign(this.mine, { group: 3, score: [0, 0, 0] }); this.begin(); this.commit(); }
   // Freie Plätze bekommen Bots, dann geht es los
   fill() {
     const a = this.mine; if (!this.host || a.on) return; let k = 0;

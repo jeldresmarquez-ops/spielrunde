@@ -13,7 +13,7 @@ import { badge, decode, svg } from './qr.js';
 import { ACCENTS, accentOf, GROUNDS, groundOf, MODES, paintTheme } from './theme.js';
 import { avatar, esc, goodFace, PLURAL, readPhoto, record, sum, WORDS } from './profile.js';
 
-const VERSION = 'sr-v3.5.0'; // muss zu sw.js passen
+const VERSION = 'sr-v3.6.0'; // muss zu sw.js passen
 const KEY = 'spielrunde.v1';
 const $ = (s, el = document) => el.querySelector(s);
 const line = d => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -23,7 +23,7 @@ const ICON = {
   flag: line('M6 21V4M6 5c4-2 7 2 12 0v9c-5 2-8-2-12 0'), half: line('M7 7l5 5-5 5M17 7l-5 5 5 5'), plus: line('M12 4v11M7.500 10.500 12 15l4.500-4.500M5 20h14'),
   next: line('M9 5l7 7-7 7'), share: line('M12 15V4M8 7.500 12 4l4 3.500M6 12v7h12v-7'),
   chat: line('M5 5h14a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 1-1.500 1.500h-7l-4.500 4v-4H5a1.500 1.500 0 0 1-1.500-1.500v-8A1.500 1.500 0 0 1 5 5zM8 10.500h.01M12 10.500h.01M16 10.500h.01'),
-  add: line('M12 6v12M6 12h12'), star: line('M12 4l2.500 5.200 5.700.8-4.100 4 1 5.700L12 17l-5.100 2.700 1-5.700-4.100-4 5.700-.8z'), find: line('M10.500 4.500a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5'),
+  add: line('M12 6v12M6 12h12'), check: line('M5 12.500l4.500 4.500L19 7.500'), crew: line('M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2.500 19c.4-3 2.400-5 5.500-5s5 2 5.500 5M15 14c3.500-.5 6 1.500 6.500 5'), star: line('M12 4l2.500 5.200 5.700.8-4.100 4 1 5.700L12 17l-5.100 2.700 1-5.700-4.100-4 5.700-.8z'), find: line('M10.500 4.500a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5'),
   bin: line('M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7M10.500 11v5M13.500 11v5'), scan: line('M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8'),
 };
 
@@ -102,13 +102,14 @@ function home() {
   app.innerHTML = `<div class="screen">
     <header class="top"><h1>${dpad()}${[...'Game Time'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</h1><nav><button class="round" data-stats aria-label="Bilanz">${ICON.trophy}</button><button class="round me" data-profile aria-label="Mein Profil">${avatar(db.name, db.photo)}</button></nav></header>
     ${goOn()}
+    <button class="crowdcard" data-together>${ICON.crew}<span><b>Zusammen spielen</b><small>Online mit 3 oder 4 Spielern</small></span>${ICON.next}</button>
     <section id="friends" aria-label="Freunde"></section>
     <button class="btn join" data-join>Code eingeben</button>
     <label class="find">${ICON.find}<input type="search" data-find placeholder="Spiel suchen" aria-label="Spiel suchen" autocomplete="off" enterkeyhint="search"></label><div id="games"></div></div>`;
   $('h1').setAttribute('aria-label', 'Game Time');
   startFriends(); paintFriends(); askWanted(); paintGames(); setTimeout(askPush, 1200);
   $('[data-find]').oninput = findGames; $('[data-find]').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
-  $('[data-join]').onclick = joinSheet;
+  $('[data-join]').onclick = joinSheet; $('[data-together]').onclick = () => togetherSheet();
   if ($('[data-last]')) $('[data-last]').onclick = playOn;
   $('[data-stats]').onclick = stats;
   $('[data-profile]').onclick = profile;
@@ -121,7 +122,7 @@ function goOn() {
   return `<button class="go-on" data-last style="--c:${g.color}"><span class="pic">${g.pic}</span><span><small>Weiterspielen</small><b>${g.name}</b><small>${how}</small></span><i class="play1"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3.500v17a1 1 0 0 0 1.500.9l14-8.500a1 1 0 0 0 0-1.800l-14-8.500A1 1 0 0 0 5 3.500z"/></svg></i></button>`;
 }
 function playOn() {
-  const l = lastGame(), g = GAMES.find(x => x.id === l.game); if (!l.bot) { if (l.size > 2) crowd = l.size; return gameSheet(g); }
+  const l = lastGame(), g = GAMES.find(x => x.id === l.game); if (!l.bot) { return l.size > 2 ? togetherSheet(g.id) : gameSheet(g); }
   show(l.size > 2 ? GroupRoom.solo(g.id, db.name, l.size, l.level, opts()) : BotRoom.start(g.id, db.name, l.level, opts()));
 }
 const KINDS = [['Sport', 'soccer hockey pool pong darts bowling cornhole minigolf golf'], ['Karten und Brett', 'cards ludo checkers mancala carrom ships'], ['Schnelle Spiele', 'flappy snake fruit gravity animals cups hammer'], ['Denken', 'chess four ttt boxes memory identico math']].map(([name, ids]) => [name, ids.split(' ')]);
@@ -132,7 +133,7 @@ const words = g => [g.name, g.short || '', ...(ALSO[g.id] || '').split(' '), ALS
 const isFav = id => db.favs.includes(id), sorted = () => [...GAMES.filter(g => isFav(g.id)), ...GAMES.filter(g => !isFav(g.id))];
 function paintGames() {
   const el = $('#games'); if (!el) return; let i = 0;
-  const grid = list => `<section class="games">${list.map(g => `<button class="game" data-game="${g.id}" style="--i:${i++};--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.short || g.name}</b>${isFav(g.id) ? `<i class="fav">${ICON.star}</i>` : ''}</button>`).join('')}</section>`;
+  const grid = list => `<section class="games">${list.map(g => `<button class="game" data-game="${g.id}" style="--i:${i++};--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.short || g.name}</b>${isFav(g.id) ? `<i class="fav">${ICON.star}</i>` : ''}${GROUP.includes(g.id) ? '<i class="upto">2–4</i>' : ''}</button>`).join('')}</section>`;
   const favs = GAMES.filter(g => isFav(g.id)), part = (name, list) => (list.length ? `<div><h2>${name}</h2>${grid(list)}</div>` : '');
   el.innerHTML = part('Lieblingsspiele', favs) + KINDS.map(([name, ids]) => part(name, ids.map(id => GAMES.find(g => g.id === id)).filter(g => !isFav(g.id)))).join('') + part('Noch mehr', GAMES.filter(g => !isFav(g.id) && !KINDS.some(k => k[1].includes(g.id)))) + '<p class="hint" data-none hidden>Dieses Spiel gibt es hier nicht.</p>';
   el.onclick = e => { const b = e.target.closest('[data-game]'); if (b) gameSheet(GAMES.find(g => g.id === b.dataset.game)); };
@@ -149,16 +150,44 @@ let crowd = 2; // Spieler bei Ludo und Letzte Karte
 function gameSheet(g) {
   const many = GROUP.includes(g.id);
   const d = sheet(`<div class="ghead" style="--c:${g.color}"><span class="pic">${g.pic}</span><div><h2>${g.name}</h2><p>${g.how}</p></div><button class="star" data-fav aria-pressed="${isFav(g.id)}" aria-label="Lieblingsspiel">${ICON.star}</button></div>
-    ${many ? `<p class="how">So viele spielen mit:</p><div class="levels" data-crowd role="radiogroup" aria-label="Anzahl der Spieler" style="--l:${crowd - 2}">${[2, 3, 4].map(n => `<button role="radio" aria-checked="${n === crowd}" data-m="${n}">${n} Spieler</button>`).join('')}</div>` : ''}
+    ${many ? `<p class="how">Alleine gegen Bots, so viele spielen mit:</p><div class="levels" data-crowd role="radiogroup" aria-label="Anzahl der Spieler" style="--l:${crowd - 2}">${[2, 3, 4].map(n => `<button role="radio" aria-checked="${n === crowd}" data-m="${n}">${n} Spieler</button>`).join('')}</div>` : ''}
     <div class="levels" role="radiogroup" aria-label="Stärke des Bots" style="--l:${db.level}">${LEVELS.map((l, i) => `<button role="radio" aria-checked="${i === db.level}" data-l="${i}">${l}</button>`).join('')}</div>
-    <button class="btn" data-bot>Alleine gegen den Bot</button><button class="btn blue" data-online>Online gegen einen Freund</button>${db.taught[g.id] ? '<button class="btn quiet" data-teach>Anleitung noch einmal zeigen</button>' : ''}<button class="btn quiet" data-close>Zurück</button>`);
-  const names = () => { if (many) { $('[data-bot]', d).textContent = crowd > 2 ? 'Alleine gegen Bots' : 'Alleine gegen den Bot'; $('[data-online]', d).textContent = crowd > 2 ? 'Online mit Freunden' : 'Online gegen einen Freund'; } }; names();
+    <button class="btn" data-bot>Alleine gegen den Bot</button>${many ? '<button class="btn blue" data-many>Online zu dritt oder viert</button>' : ''}<button class="btn blue" data-online>${many ? 'Online zu zweit' : 'Online gegen einen Freund'}</button>${db.taught[g.id] ? '<button class="btn quiet" data-teach>Anleitung noch einmal zeigen</button>' : ''}<button class="btn quiet" data-close>Zurück</button>`);
+  const names = () => { if (many) $('[data-bot]', d).textContent = crowd > 2 ? `Gegen ${crowd - 1} Bots spielen` : 'Alleine gegen den Bot'; }; names();
   $('[data-fav]', d).onclick = e => { const b = e.currentTarget, on = !isFav(g.id); setFav(g, on); b.setAttribute('aria-pressed', on); nextTo(b, 'bump'); };
   if ($('[data-teach]', d)) $('[data-teach]', d).onclick = e => { delete db.taught[g.id]; save(); e.currentTarget.remove(); toast('Beim nächsten Spiel zeigt dir die Hand, wie es geht'); };
   d.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { crowd = Number(b.dataset.m); $('[data-crowd]', d).style.setProperty('--l', crowd - 2); d.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-checked', x === b)); names(); }; });
   d.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { db.level = Number(b.dataset.l); save(); b.parentElement.style.setProperty('--l', db.level); d.querySelectorAll('[data-l]').forEach(x => x.setAttribute('aria-checked', x === b)); }; });
   $('[data-bot]', d).onclick = () => { d.close(); show(many && crowd > 2 ? GroupRoom.solo(g.id, db.name, crowd, db.level, opts()) : BotRoom.start(g.id, db.name, db.level, opts())); };
-  $('[data-online]', d).onclick = () => { if (!navigator.onLine) return toast('Dafür brauchst du Internet. Gegen den Bot geht es auch ohne.'); d.close(); if (many && crowd > 2) return show(GroupRoom.host(g.id, db.name, crowd, opts())); modeSheet(g, size => show(Room.host(g.id, db.name, opts(), size))); };
+  if (many) $('[data-many]', d).onclick = () => { d.close(); togetherSheet(g.id); };
+  $('[data-online]', d).onclick = () => { if (!navigator.onLine) return toast('Dafür brauchst du Internet. Gegen den Bot geht es auch ohne.'); d.close(); modeSheet(g, size => show(Room.host(g.id, db.name, opts(), size))); };
+}
+
+// Online zu dritt oder viert: Spiel wählen, Freunde antippen, alle auf einmal einladen
+let together = null; // zeichnet die Freunde neu, solange das Blatt offen ist
+function togetherSheet(game = GROUP.includes(db.last?.game) ? db.last.game : 'cards', first) {
+  let picked = first ? [first.id] : [], n = 3;
+  const d = sheet(`<h2>Zusammen spielen</h2><div class="pair2" role="radiogroup" aria-label="Spiel">${GROUP.map(id => GAMES.find(g => g.id === id)).reverse().map(g => `<button role="radio" data-tg="${g.id}" style="--c:${g.color}"><span class="pic">${g.pic}</span><b>${g.name}</b></button>`).join('')}</div>
+    <p class="how">So viele seid ihr mit dir:</p><div class="levels two" role="radiogroup" aria-label="Anzahl der Spieler">${[3, 4].map(k => `<button role="radio" data-tn="${k}">${k} Spieler</button>`).join('')}</div>
+    <p class="how">Wen willst du einladen?</p><ul class="invitees"></ul><button class="btn" data-start></button><button class="btn quiet" data-close>Zurück</button>`);
+  const paint = () => {
+    const list = friends?.list || []; picked = picked.filter(id => list.some(f => f.id === id && f.online));
+    d.querySelectorAll('[data-tg]').forEach(b => b.setAttribute('aria-checked', b.dataset.tg === game));
+    d.querySelectorAll('[data-tn]').forEach(b => b.setAttribute('aria-checked', Number(b.dataset.tn) === n)); $('.levels', d).style.setProperty('--l', n - 3);
+    put($('.invitees', d), list.length ? list.map(f => `<li><button data-p="${f.id}" role="checkbox" aria-checked="${picked.includes(f.id)}" ${f.online ? '' : 'disabled'} class="${f.online ? 'on' : 'off'}">${avatar(f.name, f.photo)}<span><b>${esc(f.name)}</b><small><i class="lamp"></i>${lampText(f)}</small></span><i class="tick">${ICON.check}</i></button></li>`).join('') : '<li class="hint">Du hast noch keine Freunde in der Liste. Mach die Runde auf und schick ihnen den Code.</li>');
+    $('[data-start]', d).textContent = picked.length ? `${picked.length === 1 ? '1 Freund' : `${picked.length} Freunde`} einladen` : 'Runde öffnen und Code verschicken';
+  };
+  d.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; const { tg, tn, p } = b.dataset;
+    if (tg) game = tg; else if (tn) { n = Number(tn); picked = picked.slice(0, n - 1); }
+    else if (p) { if (picked.includes(p)) picked = picked.filter(x => x !== p); else if (picked.length < 3) { picked = [...picked, p]; n = Math.max(n, picked.length + 1); } else return toast('Mehr als 4 Spieler gehen nicht'); }
+    else return; paint();
+  });
+  $('[data-start]', d).onclick = () => {
+    if (!navigator.onLine) return toast('Dafür brauchst du Internet. Gegen Bots geht es auch ohne.');
+    const r = GroupRoom.host(game, db.name, n, opts()), who = friends?.list.filter(f => picked.includes(f.id)) || []; d.close(); show(r); who.forEach(f => inviteMore(f, r));
+  };
+  together = paint; d.addEventListener('close', () => { if (together === paint) together = null; }); paint();
 }
 
 // Vor jedem Online-Spiel: normales Spiel oder Turnier?
@@ -168,9 +197,11 @@ function modeSheet(g, go, f) {
   const d = sheet(`<h2>${f ? `Was willst du mit ${esc(f.name)} spielen?` : 'Wie wollt ihr spielen?'}</h2>
     <button class="mode" data-one style="--c:${g?.color || '#2f7f8f'}"><span class="pic">${g?.pic || GAMES.find(x => x.id === 'pong').pic}</span><span><b>Normales Spiel</b><small>${g ? g.name : 'Du suchst ein Spiel aus.'}</small></span>${ICON.next}</button>
     <button class="mode" data-cup style="--c:#b8812b"><span class="pic">${CUP}</span><span><b>Turnier</b><small>${g ? `Ihr startet mit ${g.name}, dann kommen zufällige Spiele.` : 'Zufällige Spiele hintereinander. Wer mehr gewinnt, holt den Pokal.'}</small></span>${ICON.next}</button>
+    ${f ? `<button class="mode" data-crew style="--c:#7a3fb0"><span class="pic">${GAMES.find(x => x.id === 'cards').pic}</span><span><b>Zu dritt oder viert</b><small>Lade noch mehr Freunde ein.</small></span>${ICON.next}</button>` : ''}
     <p class="how">So viele Spiele hat ein Turnier:</p><div class="levels" role="radiogroup" aria-label="Anzahl der Spiele im Turnier" style="--l:${SIZES.indexOf(size)}">${SIZES.map(n => `<button role="radio" aria-checked="${n === size}" data-n="${n}">${n} Spiele</button>`).join('')}</div>
     <button class="btn quiet" data-close>Abbrechen</button>`);
   d.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => { size = Number(b.dataset.n); $('.levels', d).style.setProperty('--l', SIZES.indexOf(size)); d.querySelectorAll('[data-n]').forEach(x => x.setAttribute('aria-checked', x === b)); }; });
+  if (f) $('[data-crew]', d).onclick = () => { d.close(); togetherSheet(undefined, f); };
   $('[data-one]', d).onclick = () => { d.close(); go(0); }; $('[data-cup]', d).onclick = () => { d.close(); go(size); };
 }
 const cupName = n => `Turnier mit ${n} Spielen`;
@@ -381,6 +412,7 @@ function befriend(r) {
 const lampText = f => (f.online ? (f.busy ? 'Spielt gerade' : 'Online') : f.knock ? 'Angefragt' : 'Offline');
 let allFriends = false;
 function paintFriends() {
+  together?.();
   const el = $('#friends'); if (!el) return;
   const list = friends?.list || [], lobby = screen === 'room', max = allFriends ? 99 : 4;
   put(el, !list.length ? (lobby ? '' : '<h2>Freunde</h2><p class="hint">Scanne den persönlichen Code von jemandem oder spiel einmal online mit ihm. Danach steht er hier, und du lädst ihn mit einem Knopf ein.</p>')
@@ -412,7 +444,7 @@ function inviteMore(f, room) {
   if (crew.has(f.id)) return;
   if (!room.left) return toast('Alle Plätze sind besetzt');
   const t0 = Date.now(), drop = () => { clearInterval(crew.get(f.id)); crew.delete(f.id); paintFriends(); };
-  const send = () => { if (open !== room || room.mine.on || Date.now() - t0 > 60000 || room.mine.seats.some(s => room.cards[s.pid] === f.id)) return drop(); friends.send(f.id, 'invite', { code: room.code, game: room.game, group: room.mine.group }); };
+  const send = () => { if (open !== room || room.mine.on || Date.now() - t0 > 180000 || room.mine.seats.some(s => room.cards[s.pid] === f.id)) return drop(); friends.send(f.id, 'invite', { code: room.code, game: room.game, group: room.mine.group }); };
   crew.set(f.id, setInterval(send, 4000)); send(); paintFriends();
 }
 function invite(f, room) {
@@ -741,14 +773,14 @@ function paintRoom() {
 function paintLobby(r, g, head) {
   if (drawn !== 'wait') {
     app.innerHTML = `<div class="screen">${head}<section class="lobby"><p>${r.host ? 'Sag deinen Freunden diesen Code:' : 'Du bist dabei. Der Code der Runde:'}</p><div class="bigcode" aria-label="${r.code.split('').join(' ')}">${r.code.split('').map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</div>
-      <button class="btn" data-share>${ICON.share}Code verschicken</button><ul class="seats" id="seats"></ul><p class="pulse"></p>${r.host ? '<button class="btn blue" data-fill></button>' : ''}<p class="net" role="status"></p></section>${r.host ? '<section id="friends" aria-label="Freunde"></section>' : ''}</div>`;
-    $('[data-back]').onclick = askLeave; $('[data-share]').onclick = () => share(r); if ($('[data-fill]')) $('[data-fill]').onclick = () => r.fill(); drawn = 'wait';
+      <button class="btn" data-share>${ICON.share}Code verschicken</button><ul class="seats" id="seats"></ul><p class="pulse"></p>${r.host ? '<button class="btn" data-shrink hidden>Zu dritt starten</button><button class="btn blue" data-fill></button>' : ''}<p class="net" role="status"></p></section>${r.host ? '<section id="friends" aria-label="Freunde"></section>' : ''}</div>`;
+    $('[data-back]').onclick = askLeave; $('[data-share]').onclick = () => share(r); if ($('[data-fill]')) { $('[data-fill]').onclick = () => r.fill(); $('[data-shrink]').onclick = () => r.shrink(); } drawn = 'wait';
   }
   const n = r.left, s = r.mine.seats;
   put($('#seats'), Array.from({ length: r.mine.group }, (_, p) => (s[p] ? `<li>${avatar(s[p].name, p === r.role ? db.photo : r.faceOf(p), TINT[p])}<b>${esc(s[p].name)}</b></li>` : `<li class="free"><i class="seat">${ICON.add}</i><b>Frei</b></li>`)).join(''));
   $('.lobby .pulse').textContent = r.gone ? 'Der Gastgeber hat die Runde beendet' : n === 1 ? 'Es fehlt noch 1 Spieler' : `Es fehlen noch ${n} Spieler`;
   if ($('[data-fill]')) $('[data-fill]').textContent = n === 1 ? 'Freien Platz mit einem Bot besetzen und starten' : 'Freie Plätze mit Bots besetzen und starten';
-  if (r.host) paintFriends(); $('.net').textContent = net.online ? '' : 'Verbindung wird aufgebaut';
+  if (r.host) { $('[data-shrink]').hidden = !r.canShrink; paintFriends(); } $('.net').textContent = net.online ? '' : 'Verbindung wird aufgebaut';
 }
 
 async function share(r) {

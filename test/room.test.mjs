@@ -269,3 +269,11 @@ test('Ludo und Letzte Karte zu viert enden immer', async () => {
   const { RULES } = await import('../js/rules/index.js');
   for (const game of ['ludo', 'cards']) for (const n of [3, 4]) { const wins = Array(n).fill(0); for (let seed = 1; seed <= 240; seed++) { const g = RULES[game]; let s = g.init(seed, n), k = 0; while (!g.result(s) && k++ < 4000) { s = g.apply(s, g.bot(s, s.turn ? 0 : 2, Math.random)); assert.ok(s); } assert.ok(g.result(s), `${game} ${n} ${seed}`); wins[g.result(s).winner]++; } assert.ok(wins[0] > 240 / n, `${game} ${wins}`); }
 });
+test('Runde für vier startet auch zu dritt', async () => {
+  const { RULES } = await import('../js/rules/index.js'); const { GroupRoom } = await import('../js/group.js'), hub = new Fake(), h = GroupRoom.host('cards', 'A', 4, { transport: hub.client('a') }); await h.ready;
+  const b = GroupRoom.join(h.code, 'B', { transport: hub.client('b') }); await b.ready; await wait(80); assert.ok(!h.canShrink);
+  const c = GroupRoom.join(h.code, 'C', { transport: hub.client('c') }); await c.ready; await wait(120); assert.ok(h.canShrink); h.shrink(); await wait(120);
+  const all = [h, b, c]; for (const r of all) { assert.equal(r.view().group, 3); assert.equal(r.view().waiting, false); assert.equal(r.mine.score.length, 3); }
+  for (let i = 0; i < 9; i++) { const { turn, state } = h.view(), n = h.mine.moves.length; await all[turn].play(RULES.cards.bot(state, 1, Math.random)); await wait(60); for (const r of all) assert.equal(r.mine.moves.length, n + 1); }
+  await Promise.all(all.map(r => r.close()));
+});
