@@ -86,3 +86,6 @@ h1 .dpad { margin-right:9px; align-self:center; } h1 { text-shadow:0 0 20px var(
 .friends .fwho { padding-right:26px; }
 .keys.fall { max-width:none; justify-content:center; padding:10px 12px; margin:0; background:#f79a7b; } .keys.fall .btn { width:min(230px,70%); font-size:20px; letter-spacing:.04em; }
 @media (prefers-reduced-motion:reduce) { .screen,.play { animation:none; } }
+/* Handy quer: neben der Kamera-Aussparung bleiben, Mancala-Mulden groß genug zum Tippen */
+@media (max-height:500px) { #app { padding-left:max(24px,calc(env(safe-area-inset-left) + 6px)); padding-right:max(24px,calc(env(safe-area-inset-right) + 6px)); }
+  .manc { grid-template-rows:9% minmax(0,1fr) 9%; gap:5px; padding:7px; border-radius:22px; } .manc .rows { gap:4px 12px; } .manc .store b { top:50%; bottom:auto; transform:translateY(-50%); } }
